@@ -238,12 +238,18 @@ async def send_message(
     if current_user.id not in [conv.buyer_id, conv.seller_id]:
         raise ForbiddenException("You are not a participant in this conversation.")
 
+    # AI Real-time Scam Screen
+    from services.api.src.domains.ai.providers.local import LocalDeterministicAIProvider
+    ai_local = LocalDeterministicAIProvider()
+    is_scam, scam_reasons = ai_local.scan_chat_message(data.content)
+
     msg = Message(
         conversation_id=conv.id,
         sender_id=current_user.id,
         content=data.content,
         media_url=data.media_url,
         is_read=False,
+        is_flagged_scam=is_scam,
     )
     conv.last_message_at = datetime.now(timezone.utc)
     db.add(msg)
@@ -257,6 +263,8 @@ async def send_message(
         "conversation_id": conv.id,
         "sender_id": current_user.id,
         "content": msg.content,
+        "is_flagged_scam": is_scam,
+        "scam_warnings": scam_reasons if is_scam else [],
         "created_at": msg.created_at.isoformat(),
     }
     await ws_manager.send_personal_message(payload, recipient_id)

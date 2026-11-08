@@ -1,0 +1,322 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import {
+  ShieldAlert,
+  Users,
+  Package,
+  CheckCircle,
+  XCircle,
+  Sparkles,
+  AlertTriangle,
+  TrendingDown,
+  Layers,
+  ArrowRight,
+} from "lucide-react";
+
+export default function AdminDashboardPage() {
+  const [activeTab, setActiveTab] = useState<"AI_QUEUE" | "REPORTS" | "KYC">("AI_QUEUE");
+
+  const [flaggedItems, setFlaggedItems] = useState([
+    {
+      id: "flag-1",
+      product_title: "iPhone 15 Pro Max 256GB Urgent Sale",
+      seller_name: "new_seller_99",
+      price: 1200,
+      risk_score: 0.92,
+      flagged_reasons: [
+        "Unrealistically low price (1,200 THB) for luxury keyword 'iphone 15'",
+        "Contains off-platform payment phrase: 'โอนตรง แอดไลน์ line id:'",
+        "New account created 1 hour ago",
+      ],
+      image_url:
+        "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=300&auto=format&fit=crop",
+      is_resolved: false,
+    },
+    {
+      id: "flag-2",
+      product_title: "Sony WH-1000XM5 Wireless Headphones",
+      seller_name: "bargain_hunter",
+      price: 8500,
+      risk_score: 0.88,
+      flagged_reasons: [
+        "Duplicate Image Detected: 64-bit perceptual hash matches listing #48291 (98.4% visual similarity)",
+      ],
+      image_url:
+        "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=300&auto=format&fit=crop",
+      original_match_url:
+        "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=300&auto=format&fit=crop",
+      is_resolved: false,
+    },
+  ]);
+
+  const [kycQueue, setKycQueue] = useState([
+    {
+      id: "kyc-1",
+      user_name: "Somchai Tech Shop",
+      email: "seller.somchai@example.com",
+      province: "Bangkok",
+      submitted_at: "10 mins ago",
+      status: "SUBMITTED",
+    },
+    {
+      id: "kyc-2",
+      user_name: "Vintage Guitar Collector",
+      email: "vintage.guitars@example.com",
+      province: "Chiang Mai",
+      submitted_at: "1 hour ago",
+      status: "SUBMITTED",
+    },
+  ]);
+
+  const handleResolveFlag = (flagId: string, action: "APPROVE" | "REJECT") => {
+    setFlaggedItems((prev) =>
+      prev.map((item) =>
+        item.id === flagId ? { ...item, is_resolved: true } : item
+      )
+    );
+  };
+
+  const handleKycAction = (kycId: string, action: "VERIFIED" | "REJECTED") => {
+    setKycQueue((prev) =>
+      prev.map((k) => (k.id === kycId ? { ...k, status: action } : k))
+    );
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-semibold mb-2">
+            <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+            <span>Local AI Safety Operations</span>
+          </div>
+          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+            Moderator & Trust Dashboard
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            Review automated Local AI risk scores, duplicate photos, and seller identity submissions.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="w-3 h-3 rounded-full bg-emerald-500 animate-ping" />
+          <span className="text-xs font-bold text-slate-700">
+            Local AI Sentinel: Active
+          </span>
+        </div>
+      </div>
+
+      {/* Metrics Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-1">
+          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            AI Flagged Queue
+          </span>
+          <div className="text-2xl font-black text-rose-600">2 Items</div>
+          <div className="text-[11px] text-slate-400">High anomaly risk</div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-1">
+          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            Pending KYC
+          </span>
+          <div className="text-2xl font-black text-amber-600">2 Requests</div>
+          <div className="text-[11px] text-slate-400">Seller ID documents</div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-1">
+          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            Active Disputes
+          </span>
+          <div className="text-2xl font-black text-slate-900">0 Disputes</div>
+          <div className="text-[11px] text-emerald-600 font-medium">Escrow safe</div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-1">
+          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            Total Listings
+          </span>
+          <div className="text-2xl font-black text-blue-600">128 Listings</div>
+          <div className="text-[11px] text-slate-400">Active catalog</div>
+        </div>
+      </div>
+
+      {/* Navigation Tabs */}
+      <div className="flex gap-2 border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => setActiveTab("AI_QUEUE")}
+          className={`pb-3 px-4 text-sm font-bold border-b-2 transition ${
+            activeTab === "AI_QUEUE"
+              ? "border-blue-600 text-blue-600"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          AI Moderation Queue (2)
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("KYC")}
+          className={`pb-3 px-4 text-sm font-bold border-b-2 transition ${
+            activeTab === "KYC"
+              ? "border-blue-600 text-blue-600"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          Seller KYC Verifications (2)
+        </button>
+      </div>
+
+      {/* Tab 1: AI Moderation Queue */}
+      {activeTab === "AI_QUEUE" && (
+        <div className="space-y-4">
+          {flaggedItems.map((item) => (
+            <div
+              key={item.id}
+              className={`bg-white border rounded-2xl p-6 shadow-sm space-y-4 transition ${
+                item.is_resolved
+                  ? "opacity-50 border-slate-200"
+                  : "border-rose-200 bg-rose-50/10"
+              }`}
+            >
+              <div className="flex flex-col sm:flex-row justify-between gap-4">
+                <div className="flex gap-4">
+                  <img
+                    src={item.image_url}
+                    alt={item.product_title}
+                    className="w-24 h-24 rounded-xl object-cover border border-slate-200 shrink-0"
+                  />
+                  {item.original_match_url && (
+                    <div className="space-y-1 text-center">
+                      <img
+                        src={item.original_match_url}
+                        alt="Original"
+                        className="w-24 h-24 rounded-xl object-cover border-2 border-rose-400 shrink-0"
+                      />
+                      <span className="text-[10px] font-bold text-rose-600 block">
+                        Original Match
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-extrabold uppercase">
+                        Risk Score: {Math.round(item.risk_score * 100)}%
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        Seller: {item.seller_name}
+                      </span>
+                    </div>
+
+                    <h3 className="font-extrabold text-base text-slate-900">
+                      {item.product_title}
+                    </h3>
+                    <div className="text-sm font-extrabold text-blue-600">
+                      Listed Price: ฿{item.price.toLocaleString()}
+                    </div>
+
+                    {/* Reasons list */}
+                    <ul className="text-xs text-rose-700 space-y-1 pt-2">
+                      {item.flagged_reasons.map((r, idx) => (
+                        <li key={idx} className="flex items-center gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{r}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex sm:flex-col justify-end gap-2 shrink-0">
+                  {item.is_resolved ? (
+                    <span className="text-xs font-bold text-slate-400 px-4 py-2">
+                      Action Recorded
+                    </span>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleResolveFlag(item.id, "REJECT")}
+                        className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5"
+                      >
+                        <XCircle className="w-4 h-4" /> Reject Listing
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleResolveFlag(item.id, "APPROVE")}
+                        className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5"
+                      >
+                        <CheckCircle className="w-4 h-4 text-emerald-600" /> False Alarm
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Tab 2: Seller KYC Verifications */}
+      {activeTab === "KYC" && (
+        <div className="space-y-4">
+          {kycQueue.map((k) => (
+            <div
+              key={k.id}
+              className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4"
+            >
+              <div className="space-y-1 text-center sm:text-left">
+                <div className="flex items-center gap-2">
+                  <h3 className="font-extrabold text-base text-slate-900">{k.user_name}</h3>
+                  <span className="text-[11px] px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full">
+                    {k.province}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-500">{k.email} • Submitted {k.submitted_at}</div>
+                <div className="text-[11px] text-emerald-600 font-semibold pt-1">
+                  ID Document & Selfie encrypted in MinIO secure vault
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {k.status === "VERIFIED" ? (
+                  <span className="px-4 py-2 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-xl">
+                    ✓ Verified
+                  </span>
+                ) : k.status === "REJECTED" ? (
+                  <span className="px-4 py-2 bg-rose-100 text-rose-800 text-xs font-bold rounded-xl">
+                    ✕ Rejected
+                  </span>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleKycAction(k.id, "VERIFIED")}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition"
+                    >
+                      Approve ID Badge
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleKycAction(k.id, "REJECTED")}
+                      className="px-4 py-2 border border-slate-200 hover:bg-rose-50 text-rose-600 rounded-xl text-xs font-semibold transition"
+                    >
+                      Reject
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

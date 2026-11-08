@@ -118,3 +118,4 @@ async def test_account_deactivation_and_pdpa(client: AsyncClient):
         json={"email": "deactivate.me@example.com", "password": "Password123!"},
     )
     assert login_res.status_code == 401
+

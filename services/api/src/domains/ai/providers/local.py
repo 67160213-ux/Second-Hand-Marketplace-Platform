@@ -1,6 +1,6 @@
 import io
 import re
-from typing import List, Tuple
+from typing import Dict, List, Optional, Tuple
 from PIL import Image
 from services.api.src.domains.ai.providers.base import BaseAIProvider
 from services.api.src.schemas.ai import (
@@ -17,7 +17,8 @@ class LocalDeterministicAIProvider(BaseAIProvider):
     """Local, high-throughput, zero-cloud-cost deterministic AI implementation.
     
     Provides perceptual image hashing, empirical econometric price estimation,
-    smart template-driven listing generation, and rule-based fraud detection.
+    smart template-driven listing generation, rule-based fraud detection,
+    real-time chat scam screening, and offline terminology translation.
     """
 
     CONDITION_RETENTION_RATIOS = {
@@ -43,13 +44,49 @@ class LocalDeterministicAIProvider(BaseAIProvider):
         r"crypto payment",
     ]
 
+    CHAT_SCAM_PATTERNS = [
+        # Off-platform app redirection
+        (r"(แอดไลน์|line\s*id|line\s*:|ไอดีไลน์|ติดต่อทางไลน์)", "พยายามชักชวนไปคุยหรือโอนเงินผ่าน Line นอกระบบ"),
+        (r"(โอนตรง|โอนมัดจำ|บัญชีส่วนตัว|ลดให้ถ้าโอนตรง)", "ชักชวนให้โอนเงินตรงโดยไม่ผ่านระบบคุ้มครอง 2HandToYou Escrow"),
+        # Thai phone numbers
+        (r"(0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{4})", "ตรวจพบหมายเลขโทรศัพท์ส่วนตัวในแชท"),
+        # Thai bank account pattern (10 to 12 digits)
+        (r"(\b\d{3}[-\s]?\d{1}[-\s]?\d{5}[-\s]?\d{1}\b|\b\d{10,12}\b)", "ตรวจพบหมายเลขบัญชีธนาคารในแชท"),
+    ]
+
+    DICTIONARY_TH_EN: Dict[str, str] = {
+        "สภาพเหมือนใหม่": "Like New Condition",
+        "ของใหม่ มือหนึ่ง": "Brand New (Unopened)",
+        "สภาพดี": "Good Condition",
+        "สภาพพอใช้": "Fair Condition",
+        "สำหรับทำอะไหล่": "For Parts / Repair",
+        "ประกันศูนย์": "Official Warranty",
+        "อุปกรณ์ครบกล่อง": "Complete with Original Box",
+        "ใช้งานปกติ": "Fully Functional",
+        "นัดรับได้": "Local Pickup Available",
+        "พร้อมส่ง": "Ready to Ship",
+        "แบตเตอรี่": "Battery",
+        "ความจุ": "Storage Capacity",
+    }
+
+    DICTIONARY_EN_TH: Dict[str, str] = {
+        "like new": "สภาพเหมือนใหม่",
+        "brand new": "ของใหม่ มือหนึ่ง",
+        "good condition": "สภาพดี",
+        "fair condition": "สภาพพอใช้",
+        "warranty": "มีประกัน",
+        "complete box": "อุปกรณ์ครบกล่อง",
+        "fully functional": "ใช้งานได้ปกติ 100%",
+        "ready to ship": "พร้อมส่งทันที",
+        "storage": "ความจุ",
+        "battery": "แบตเตอรี่",
+    }
+
     async def estimate_price(self, request: PriceEstimationRequest) -> PriceEstimationResponse:
         base_price = request.original_price or 10000.0
         cond_code = (request.condition_id or "GOOD").upper()
-        # Find matching condition ratio
         ratio_min, ratio_max = self.CONDITION_RETENTION_RATIOS.get(cond_code, (0.50, 0.65))
 
-        # Monthly depreciation: 1.5% decay per month capped at 36 months
         age_months = min(request.age_months or 6, 36)
         depreciation = (1.0 - 0.015) ** age_months
 
@@ -135,7 +172,6 @@ class LocalDeterministicAIProvider(BaseAIProvider):
         """Compute standard 64-bit difference hash (dHash) from image bytes."""
         try:
             image = Image.open(io.BytesIO(image_bytes)).convert("L")
-            # Resize to (width + 1, height) so adjacent column comparison yields hash_size bits per row
             image = image.resize((hash_size + 1, hash_size), Image.Resampling.LANCZOS)
             if hasattr(image, "get_flattened_data"):
                 pixels = list(image.get_flattened_data())
@@ -149,7 +185,6 @@ class LocalDeterministicAIProvider(BaseAIProvider):
                     pixel_right = pixels[row * (hash_size + 1) + col + 1]
                     difference.append(pixel_left > pixel_right)
 
-            # Convert 64 booleans into 16-character hexadecimal string
             decimal_value = 0
             for index, value in enumerate(difference):
                 if value:
@@ -182,7 +217,6 @@ class LocalDeterministicAIProvider(BaseAIProvider):
             dist = self.hamming_distance(current_hash, other_hash)
             if dist < min_distance:
                 min_distance = dist
-            # Hamming distance <= 8 indicates high perceptual similarity
             if dist <= 8:
                 matching_ids.append(product_id)
 
@@ -204,17 +238,15 @@ class LocalDeterministicAIProvider(BaseAIProvider):
         self, title: str, description: str, price: float, user_age_days: int
     ) -> FraudRiskScoreResponse:
         text_corpus = f"{title} {description}".lower()
-        risk_score = 0.05  # Base background risk
+        risk_score = 0.05
         flagged_reasons = []
 
-        # 1. Suspicious off-platform payment / contact phrases
         for pattern in self.SUSPICIOUS_PHRASES:
             if re.search(pattern, text_corpus):
                 risk_score += 0.45
                 flagged_reasons.append(f"Contains off-platform contact/payment pattern: '{pattern}'")
                 break
 
-        # 2. Unrealistically low price for luxury keywords
         luxury_keywords = ["iphone 15", "iphone 16", "macbook", "rolex", "ps5", "playstation 5"]
         for lux in luxury_keywords:
             if lux in text_corpus and price < 1500.0:
@@ -224,12 +256,10 @@ class LocalDeterministicAIProvider(BaseAIProvider):
                 )
                 break
 
-        # 3. Very new account listing high-value product (> 30,000 THB within 1 day)
         if user_age_days <= 1 and price > 30000.0:
             risk_score += 0.20
             flagged_reasons.append("New account posting high-value item on first day")
 
-        # Clamp risk score
         risk_score = min(max(risk_score, 0.0), 1.0)
 
         if risk_score >= 0.70:
@@ -248,3 +278,32 @@ class LocalDeterministicAIProvider(BaseAIProvider):
             flagged_reasons=flagged_reasons,
             recommended_action=action,
         )
+
+    def scan_chat_message(self, content: str) -> Tuple[bool, List[str]]:
+        """Screen real-time chat messages for off-platform payment attempts and scam patterns."""
+        warnings = []
+        is_suspicious = False
+        content_lower = content.lower()
+
+        for pattern, reason in self.CHAT_SCAM_PATTERNS:
+            if re.search(pattern, content_lower, re.IGNORECASE):
+                is_suspicious = True
+                warnings.append(reason)
+
+        return is_suspicious, warnings
+
+    def translate_text(self, text: str, target_lang: str = "en") -> str:
+        """Local offline bidirectional terminology translation between Thai and English."""
+        if target_lang.lower().startswith("en"):
+            # Thai to English translation
+            translated = text
+            for th_phrase, en_phrase in self.DICTIONARY_TH_EN.items():
+                translated = translated.replace(th_phrase, en_phrase)
+            return translated
+        else:
+            # English to Thai translation
+            translated = text
+            for en_phrase, th_phrase in self.DICTIONARY_EN_TH.items():
+                pattern = re.compile(re.escape(en_phrase), re.IGNORECASE)
+                translated = pattern.sub(th_phrase, translated)
+            return translated

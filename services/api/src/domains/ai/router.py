@@ -1,4 +1,5 @@
-from typing import Optional
+from typing import List, Optional
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,14 +18,36 @@ from services.api.src.schemas.ai import (
 )
 from services.api.src.schemas.common import ResponseEnvelope
 
-router = APIRouter(prefix="/ai", tags=["AI Intelligence"])
+router = APIRouter(prefix="/ai", tags=["Local AI Intelligence"])
 ai_provider = LocalDeterministicAIProvider()
+
+
+class TranslationRequest(BaseModel):
+    text: str = Field(..., min_length=1)
+    target_lang: str = Field("en", description="'en' for English or 'th' for Thai")
+
+
+class TranslationResponse(BaseModel):
+    original_text: str
+    translated_text: str
+    target_lang: str
+    provider: str = "Local Offline Dictionary Engine"
+
+
+class ChatScanRequest(BaseModel):
+    content: str = Field(..., min_length=1)
+
+
+class ChatScanResponse(BaseModel):
+    is_suspicious: bool
+    warnings: List[str]
+    safety_recommendation: Optional[str] = None
 
 
 @router.post(
     "/estimate-price",
     response_model=ResponseEnvelope[PriceEstimationResponse],
-    summary="Get algorithmic price valuation and fair market range",
+    summary="Get algorithmic price valuation and fair market range (Local AI)",
 )
 async def estimate_price(request: PriceEstimationRequest):
     result = await ai_provider.estimate_price(request)
@@ -34,7 +57,7 @@ async def estimate_price(request: PriceEstimationRequest):
 @router.post(
     "/describe",
     response_model=ResponseEnvelope[SmartDescriptionResponse],
-    summary="Generate high-converting title, description, and hashtags",
+    summary="Generate high-converting title, description, and hashtags (Local AI)",
 )
 async def generate_description(request: SmartDescriptionRequest):
     result = await ai_provider.generate_description(request)
@@ -44,15 +67,13 @@ async def generate_description(request: SmartDescriptionRequest):
 @router.post(
     "/check-image",
     response_model=ResponseEnvelope[DuplicateImageCheckResponse],
-    summary="Check image against catalog for duplicates and perceptual similarity",
+    summary="Check image against catalog for duplicates and perceptual similarity (Local pHash)",
 )
 async def check_image(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
 ):
     contents = await file.read()
-
-    # Query all active image hashes from database
     stmt = select(ProductImage.product_id, ProductImage.phash).where(
         ProductImage.phash.is_not(None)
     )
@@ -66,7 +87,7 @@ async def check_image(
 @router.post(
     "/fraud-check",
     response_model=ResponseEnvelope[FraudRiskScoreResponse],
-    summary="Evaluate listing fraud and scam risk",
+    summary="Evaluate listing fraud and scam risk (Local AI)",
 )
 async def fraud_check(
     title: str = Form(...),
@@ -82,3 +103,40 @@ async def fraud_check(
     )
     return ResponseEnvelope(success=True, data=score_res)
 
+
+@router.post(
+    "/translate",
+    response_model=ResponseEnvelope[TranslationResponse],
+    summary="Offline terminology translation between Thai and English (Local AI)",
+)
+async def translate_text(request: TranslationRequest):
+    translated = ai_provider.translate_text(request.text, request.target_lang)
+    return ResponseEnvelope(
+        success=True,
+        data=TranslationResponse(
+            original_text=request.text,
+            translated_text=translated,
+            target_lang=request.target_lang,
+        ),
+    )
+
+
+@router.post(
+    "/scan-chat",
+    response_model=ResponseEnvelope[ChatScanResponse],
+    summary="Real-time scan for off-platform payment scam patterns in chat (Local AI)",
+)
+async def scan_chat(request: ChatScanRequest):
+    is_suspicious, warnings = ai_provider.scan_chat_message(request.content)
+    rec = None
+    if is_suspicious:
+        rec = "คำเตือนความปลอดภัย: ห้ามโอนเงินผ่านบัญชีส่วนตัวหรือคุยผ่าน Line นอกระบบ เพื่อความคุ้มครองจาก 2HandToYou Escrow"
+
+    return ResponseEnvelope(
+        success=True,
+        data=ChatScanResponse(
+            is_suspicious=is_suspicious,
+            warnings=warnings,
+            safety_recommendation=rec,
+        ),
+    )
