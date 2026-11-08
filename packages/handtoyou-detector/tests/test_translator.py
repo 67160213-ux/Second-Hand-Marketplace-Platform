@@ -28,3 +28,4 @@ def test_english_to_thai_translation():
     assert "อุปกรณ์ครบกล่อง" in result.translated_text
     assert "ส่งฟรี" in result.translated_text
     assert result.target_lang == "th"
+

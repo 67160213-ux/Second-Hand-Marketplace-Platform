@@ -145,3 +145,4 @@ class DuplicateDetector:
 
         # Apply any active community plugin hooks
         return global_registry.apply_duplicate_hooks(input_data.image_bytes, result)
+

@@ -11,18 +11,22 @@ from services.api.src.schemas.ai import (
     SmartDescriptionResponse,
 )
 from handtoyou_detector import (
+    AutoCataloger,
     ChatScanInput,
+    DisputeEvidenceComparator,
     DuplicateCheckInput,
     DuplicateDetector,
     FraudCheckInput,
     FraudShield,
     MarketplaceTranslator,
+    PhotoAuthenticator,
     PriceValuationInput,
     PriceValuator,
     ProductCondition,
     SmartDescriptionGenerator,
     SmartDescriptionInput,
     TranslationInput,
+    VisualDefectGrader,
 )
 
 
@@ -44,6 +48,10 @@ class LocalDeterministicAIProvider(BaseAIProvider):
         self._price_valuator = PriceValuator()
         self._smart_describer = SmartDescriptionGenerator()
         self._translator = MarketplaceTranslator()
+        self._authenticator = PhotoAuthenticator()
+        self._defect_grader = VisualDefectGrader()
+        self._auto_cataloger = AutoCataloger()
+        self._dispute_comparator = DisputeEvidenceComparator()
 
     @staticmethod
     def calculate_dhash(image_bytes: bytes, hash_size: int = 8) -> str:

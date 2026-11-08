@@ -80,3 +80,4 @@ class PriceValuator:
         )
 
         return global_registry.apply_price_hooks(input_data, result)
+

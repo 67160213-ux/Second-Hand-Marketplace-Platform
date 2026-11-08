@@ -56,3 +56,4 @@ __all__ = [
     "PluginRegistry",
     "global_registry",
 ]
+

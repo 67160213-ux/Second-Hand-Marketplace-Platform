@@ -87,3 +87,4 @@ class DetectorConfig(BaseModel):
 
 
 default_config = DetectorConfig()
+

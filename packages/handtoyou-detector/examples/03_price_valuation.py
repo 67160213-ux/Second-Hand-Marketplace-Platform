@@ -37,3 +37,4 @@ print(f" - Condition Grade Factor:    {result.factor_breakdown.condition_multipl
 print(f" - Age Depreciation Factor:   {result.factor_breakdown.age_depreciation_multiplier * 100:.1f}%")
 print(f" - Visual Defect Penalty:     -{result.factor_breakdown.defect_deduction:.1f}%")
 print(f" - Overall Value Retained:    {100 - result.factor_breakdown.estimated_depreciation_pct:.1f}%")
+

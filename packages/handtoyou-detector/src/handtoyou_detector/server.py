@@ -9,9 +9,15 @@ from typing import List, Optional
 from fastapi import FastAPI, File, Form, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from handtoyou_detector import (
+    AutoCatalogInput,
+    AutoCatalogResult,
+    AutoCataloger,
     ChatScanInput,
     ChatScanResult,
     DetectorConfig,
+    DisputeEvidenceComparator,
+    DisputeEvidenceInput,
+    DisputeEvidenceResult,
     DuplicateCheckInput,
     DuplicateCheckResult,
     DuplicateDetector,
@@ -20,6 +26,9 @@ from handtoyou_detector import (
     FraudShield,
     ImageHashResult,
     MarketplaceTranslator,
+    PhotoAuthenticityInput,
+    PhotoAuthenticityResult,
+    PhotoAuthenticator,
     PriceValuationInput,
     PriceValuationResult,
     PriceValuator,
@@ -31,6 +40,9 @@ from handtoyou_detector import (
     SmartDescriptionResult,
     TranslationInput,
     TranslationResult,
+    VisualDefectGrader,
+    VisualDefectInput,
+    VisualDefectResult,
     __version__,
     global_registry,
 )
@@ -40,7 +52,8 @@ app = FastAPI(
     description=(
         "Production-grade, zero-cloud-cost Local AI microservice for second-hand marketplaces. "
         "Provides Fraud Shield, Duplicate Image Hashing, Fair Price Valuation, "
-        "Chat Scam Screening, Recommendations, and Offline Translation."
+        "Chat Scam Screening, Photo Authenticity, Visual Defect Grading, Auto-Cataloging, "
+        "and Dispute Resolution Evidence Comparison."
     ),
     version=__version__,
 )
@@ -60,6 +73,10 @@ price_valuator = PriceValuator()
 recommender = RecommendationEngine()
 describer = SmartDescriptionGenerator()
 translator = MarketplaceTranslator()
+authenticator = PhotoAuthenticator()
+defect_grader = VisualDefectGrader()
+auto_cataloger = AutoCataloger()
+dispute_comparator = DisputeEvidenceComparator()
 
 
 @app.get("/health", summary="Service Health Check")
@@ -182,6 +199,78 @@ def generate_smart_description(payload: SmartDescriptionInput):
 )
 def translate_commerce_text(payload: TranslationInput):
     return translator.translate(payload)
+
+
+# -------------------------------------------------------------
+# Advanced Feature 7: Proof-of-Possession & Stock Photo Detector
+# -------------------------------------------------------------
+
+@app.post(
+    "/v1/vision/verify-photo",
+    response_model=PhotoAuthenticityResult,
+    summary="Detect whether photo is genuine physical item vs white studio stock photo",
+)
+async def verify_photo(image: UploadFile = File(...)):
+    contents = await image.read()
+    return authenticator.analyze(PhotoAuthenticityInput(image_bytes=contents))
+
+
+# -------------------------------------------------------------
+# Advanced Feature 8: Visual Defect & Condition Grading
+# -------------------------------------------------------------
+
+@app.post(
+    "/v1/vision/grade-defects",
+    response_model=VisualDefectResult,
+    summary="Inspect surface photo for scratches/cracks and assign condition grade A/B/C/D",
+)
+async def grade_defects(
+    image: UploadFile = File(...),
+    category: str = Form("electronics"),
+):
+    contents = await image.read()
+    return defect_grader.inspect_defects(
+        VisualDefectInput(image_bytes=contents, category=category)
+    )
+
+
+# -------------------------------------------------------------
+# Advanced Feature 9: Auto-Cataloging & Spec Extraction
+# -------------------------------------------------------------
+
+@app.post(
+    "/v1/catalog/auto-extract",
+    response_model=AutoCatalogResult,
+    summary="Auto-extract brand, model, specs, and category from title hint",
+)
+def auto_extract_catalog(payload: AutoCatalogInput):
+    return auto_cataloger.extract_specs(payload)
+
+
+# -------------------------------------------------------------
+# Advanced Feature 10: Dispute Resolution Evidence Comparator
+# -------------------------------------------------------------
+
+@app.post(
+    "/v1/disputes/compare-evidence",
+    response_model=DisputeEvidenceResult,
+    summary="Compare pre-shipment listing photo vs buyer unboxing defect photo for dispute settling",
+)
+async def compare_dispute_evidence(
+    dispute_id: str = Form(...),
+    claimed_defect: str = Form("Dispute damage claim"),
+    pre_image: UploadFile = File(...),
+    post_image: UploadFile = File(...),
+):
+    bytes_pre = await pre_image.read()
+    bytes_post = await post_image.read()
+    inp = DisputeEvidenceInput(
+        dispute_id=dispute_id,
+        claimed_defect_description=claimed_defect,
+        pre_shipment_image_bytes=bytes_pre,
+        post_delivery_image_bytes=bytes_post,
+    )
+    return dispute_comparator.compare_evidence(inp)
 
 
 # -------------------------------------------------------------

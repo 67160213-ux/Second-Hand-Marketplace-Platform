@@ -23,6 +23,10 @@ HandToYou Detector directly implements the standard **IPO Template** defined in 
 | **4** | **Duplicate Image Detection**<br>(AI ตรวจสอบรูปภาพซ้ำ) | • Uploaded product image bytes<br>• Catalog gallery perceptual hash registry<br>• Configurable similarity threshold | • 64-bit Difference Hash (dHash) & Average Hash (aHash)<br>• Bitwise Hamming distance computation<br>• Batch distance comparison & ranking | • Duplicate verification status (Pass / Duplicate Found)<br>• Highest similarity percentage & matched item IDs<br>• Anti-impersonation notice for sellers |
 | **5** | **Smart Description Generator**<br>(AI แนะนำคำอธิบายสินค้า) | • Short product name/title<br>• Brand & model<br>• Condition grade & seller raw notes | • NLP listing synthesis & structured Markdown generation<br>• Key selling point extraction<br>• Buyer escrow reassurance formatting | • High-converting listing title<br>• Structured Markdown description<br>• Search keywords & SEO hashtags (#) |
 | **6** | **Multi-Language Translation**<br>(AI แปลข้อความหลายภาษา) | • In-flight chat messages<br>• Second-hand product descriptions | • Offline domain-adapted lexical translation<br>• Bidirectional Thai ⇄ English commerce preservation | • Instant translated message for seamless chat<br>• Escrow and transaction terminology consistency |
+| **7** | **Proof-of-Possession & Stock Detector**<br>(AI ตรวจสอบรูปถ่ายของจริง vs สต็อก) | • Uploaded photo bytes<br>• Expected seller username/ID | • White studio background forensic boundary analysis<br>• Handwritten verification note (paper card OCR/variance) | • Real photo verification status (`is_authentic`)<br>• Stock photo detection & confidence score<br>• Trust badge (`VERIFIED_REAL_PHOTO`) |
+| **8** | **Visual Defect & Condition Grading**<br>(AI ตรวจสอบรอยตำหนิและให้เกรดสภาพ) | • High-resolution surface/screen photo bytes<br>• Product category context | • Discrete Laplacian spatial 2nd derivative convolution<br>• High-frequency scratch/crack density anomaly scoring | • Objective condition grade (**Grade A/B/C/D**)<br>• Estimated defect count & clarity score<br>• Suggested discount deduction percentage |
+| **9** | **Auto-Cataloging & Spec Extraction**<br>(AI จัดหมวดหมู่และดึงสเปกอัตโนมัติ) | • Short title hint or speech text snippet | • Multi-tier brand & series keyword extraction<br>• Storage, RAM, color, and category auto-matching | • Form auto-fill in 3 seconds<br>• Categorization, brand, model, and itemized specs |
+| **10** | **Dispute Evidence Comparator**<br>(AI ผู้ช่วยไกล่เกลี่ยข้อพิพาท) | • Pre-shipment listing photo bytes<br>• Post-delivery buyer unboxing defect photo | • Perceptual dHash alignment verification<br>• Differential anomaly mapping (flaw origin forensics) | • Defect origination analysis (pre-existing vs transit)<br>• Recommendation (`REFUND_BUYER` / `SELLER`) |
 
 ---
 
@@ -278,3 +282,4 @@ All 18 unit tests cover:
 ## 📄 License
 
 This project is licensed under the **MIT License** — you are free to use, modify, embed, and commercialize this software without restrictions.
+

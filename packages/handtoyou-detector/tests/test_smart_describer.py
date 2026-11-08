@@ -23,3 +23,4 @@ def test_smart_description_synthesis():
     assert "Escrow" in result.generated_description_markdown
     assert len(result.key_selling_points) >= 3
     assert any("#Apple" in tag or "#AirPods" in tag for tag in result.seo_hashtags)
+

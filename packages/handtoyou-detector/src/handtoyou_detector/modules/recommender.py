@@ -110,3 +110,4 @@ class RecommendationEngine:
             recommendations=recommendations,
             total_recommendations=len(recommendations),
         )
+

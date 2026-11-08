@@ -5,17 +5,25 @@ import json
 import sys
 from pathlib import Path
 from handtoyou_detector import (
+    AutoCatalogInput,
+    AutoCataloger,
     ChatScanInput,
+    DisputeEvidenceComparator,
+    DisputeEvidenceInput,
     DuplicateDetector,
     FraudCheckInput,
     FraudShield,
     MarketplaceTranslator,
+    PhotoAuthenticityInput,
+    PhotoAuthenticator,
     PriceValuationInput,
     PriceValuator,
     ProductCondition,
     SmartDescriptionGenerator,
     SmartDescriptionInput,
     TranslationInput,
+    VisualDefectGrader,
+    VisualDefectInput,
     __version__,
 )
 
@@ -77,6 +85,32 @@ def main():
     # Command: hash-image
     hash_parser = subparsers.add_parser("hash-image", help="Compute 64-bit perceptual dHash and aHash for an image")
     hash_parser.add_argument("image_path", type=str, help="Path to image file")
+
+    # Command: verify-photo (Advanced Feature 7)
+    verify_photo_parser = subparsers.add_parser(
+        "verify-photo", help="Detect whether photo is genuine physical item vs white studio stock photo"
+    )
+    verify_photo_parser.add_argument("image_path", type=str, help="Path to image file")
+
+    # Command: grade-defects (Advanced Feature 8)
+    defects_parser = subparsers.add_parser(
+        "grade-defects", help="Inspect surface photo for scratches/cracks and assign condition grade A/B/C/D"
+    )
+    defects_parser.add_argument("image_path", type=str, help="Path to image file")
+
+    # Command: auto-catalog (Advanced Feature 9)
+    catalog_parser = subparsers.add_parser(
+        "auto-catalog", help="Auto-extract brand, model, specs, and category from title hint"
+    )
+    catalog_parser.add_argument("title_hint", type=str, help="Short title or description hint")
+
+    # Command: compare-evidence (Advanced Feature 10)
+    dispute_parser = subparsers.add_parser(
+        "compare-evidence", help="Compare pre-shipment listing photo vs buyer unboxing defect photo"
+    )
+    dispute_parser.add_argument("dispute_id", type=str, help="Dispute ticket ID")
+    dispute_parser.add_argument("pre_image", type=str, help="Seller listing / pre-shipment image path")
+    dispute_parser.add_argument("post_image", type=str, help="Buyer unboxing defect image path")
 
     args = parser.parse_args()
 
@@ -143,6 +177,45 @@ def main():
         img_bytes = img_path.read_bytes()
         hashes = detector.compute_image_hashes(img_bytes)
         print(json.dumps(hashes.model_dump(), indent=2))
+
+    elif args.command == "verify-photo":
+        img_path = Path(args.image_path)
+        if not img_path.exists():
+            print(f"Error: File '{args.image_path}' not found.", file=sys.stderr)
+            sys.exit(1)
+        authenticator = PhotoAuthenticator()
+        result = authenticator.analyze(PhotoAuthenticityInput(image_bytes=img_path.read_bytes()))
+        print(json.dumps(result.model_dump(), indent=2, ensure_ascii=False))
+
+    elif args.command == "grade-defects":
+        img_path = Path(args.image_path)
+        if not img_path.exists():
+            print(f"Error: File '{args.image_path}' not found.", file=sys.stderr)
+            sys.exit(1)
+        grader = VisualDefectGrader()
+        result = grader.inspect_defects(VisualDefectInput(image_bytes=img_path.read_bytes()))
+        print(json.dumps(result.model_dump(), indent=2, ensure_ascii=False))
+
+    elif args.command == "auto-catalog":
+        cataloger = AutoCataloger()
+        result = cataloger.extract_specs(AutoCatalogInput(title_hint=args.title_hint))
+        print(json.dumps(result.model_dump(), indent=2, ensure_ascii=False))
+
+    elif args.command == "compare-evidence":
+        path_pre = Path(args.pre_image)
+        path_post = Path(args.post_image)
+        if not path_pre.exists() or not path_post.exists():
+            print("Error: One or both image files not found.", file=sys.stderr)
+            sys.exit(1)
+        comparator = DisputeEvidenceComparator()
+        inp = DisputeEvidenceInput(
+            dispute_id=args.dispute_id,
+            claimed_defect_description="Transit damage verification",
+            pre_shipment_image_bytes=path_pre.read_bytes(),
+            post_delivery_image_bytes=path_post.read_bytes(),
+        )
+        result = comparator.compare_evidence(inp)
+        print(json.dumps(result.model_dump(), indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

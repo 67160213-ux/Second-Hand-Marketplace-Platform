@@ -138,3 +138,4 @@ class FraudShield:
             safety_banner_th=safety_th,
             safety_banner_en=safety_en,
         )
+

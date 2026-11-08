@@ -58,3 +58,4 @@ handtoyou-detector = "handtoyou_detector.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+

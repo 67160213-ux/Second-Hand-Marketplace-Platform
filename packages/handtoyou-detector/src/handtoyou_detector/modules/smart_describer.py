@@ -92,3 +92,4 @@ class SmartDescriptionGenerator:
             search_keywords=keywords,
             seo_hashtags=hashtags,
         )
+

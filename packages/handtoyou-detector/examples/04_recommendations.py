@@ -50,3 +50,4 @@ print(f"Personalized Recommendations for {res.target_user_id}:")
 print("=" * 60)
 for rec in res.recommendations:
     print(f"Item: {rec.item_id:18} | Score: {rec.score:.2f} | Reason: {rec.reason}")
+

@@ -32,3 +32,4 @@ def test_collaborative_filtering_recommendation():
     assert result.total_recommendations >= 1
     assert result.recommendations[0].item_id == "item_camera_lens"
     assert "buyer tastes" in result.recommendations[0].reason or "frequently view" in result.recommendations[0].reason
+

@@ -121,3 +121,4 @@ class PluginRegistry:
 
 
 global_registry = PluginRegistry()
+

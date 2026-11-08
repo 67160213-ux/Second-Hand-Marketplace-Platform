@@ -232,3 +232,124 @@ class TranslationResult(BaseModel):
     target_lang: str
     confidence: float = 0.95
     engine: str = "Local Second-Hand Domain Lexical Transformer"
+
+
+# ---------------------------------------------------------
+# Advanced Feature 7: Proof-of-Possession & Stock Photo Detector
+# ---------------------------------------------------------
+
+class PhotoAuthenticityInput(BaseModel):
+    """Input specification for real photo vs stock/scraped image detection."""
+    image_bytes: bytes = Field(..., description="Raw bytes of the uploaded photo")
+    expected_seller_name: Optional[str] = Field(
+        None, description="Username or seller ID that should appear on verification note"
+    )
+
+
+class PhotoAuthenticityResult(BaseModel):
+    """Output specification for photo authenticity & proof of possession."""
+    is_authentic_real_photo: bool = Field(
+        ..., description="True if determined to be genuine physical photo taken in natural environment"
+    )
+    is_stock_photo: bool = Field(
+        ..., description="True if detected as white studio commercial catalog or web scraped image"
+    )
+    stock_photo_confidence: float = Field(..., ge=0.0, le=1.0)
+    has_verification_tag: bool = Field(
+        ..., description="True if handwritten name/date paper note was detected in frame"
+    )
+    badge: str = Field(
+        ..., description="Public trust badge ('VERIFIED_REAL_PHOTO', 'NATURAL_PHOTO', 'STOCK_SUSPECTED')"
+    )
+    details: str = Field(..., description="Technical audit details of background and lighting analysis")
+
+
+# ---------------------------------------------------------
+# Advanced Feature 8: Visual Defect & Condition Grading
+# ---------------------------------------------------------
+
+class ConditionGrade(str, Enum):
+    GRADE_A = "GRADE_A"  # Like New / Flawless
+    GRADE_B = "GRADE_B"  # Good condition / Minor micro-scratches
+    GRADE_C = "GRADE_C"  # Fair condition / Noticeable scratches or minor dents
+    GRADE_D = "GRADE_D"  # Poor / Severe cracks or deep damage
+
+
+class VisualDefectInput(BaseModel):
+    """Input specification for AI visual defect scanning."""
+    image_bytes: bytes = Field(..., description="Close-up photo bytes of product surface/screen")
+    category: Optional[str] = Field("electronics", description="Category context (electronics, fashion, etc.)")
+
+
+class VisualDefectResult(BaseModel):
+    """Output specification for visual defect and condition grading."""
+    grade: ConditionGrade = Field(..., description="Objective condition grade A/B/C/D")
+    clarity_score: float = Field(..., ge=0.0, le=1.0, description="Image sharpness & focus quality")
+    defect_count: int = Field(..., ge=0, description="Estimated count of detected scratches/cracks")
+    defect_severity: SeverityLevel = Field(..., description="Severity of detected surface anomalies")
+    suggested_condition_discount_pct: float = Field(
+        ..., description="Recommended percentage markdown from retail due to visual flaws"
+    )
+    defect_summary_th: str = Field(..., description="Thai human-readable summary of detected defects")
+    technical_metrics: Dict[str, float] = Field(default_factory=dict)
+
+
+# ---------------------------------------------------------
+# Advanced Feature 9: Auto-Cataloging & Spec Extraction
+# ---------------------------------------------------------
+
+class AutoCatalogInput(BaseModel):
+    """Input specification for automated category and spec extraction."""
+    title_hint: str = Field(..., description="Short title, user description, or voice prompt")
+    image_bytes: Optional[bytes] = Field(None, description="Optional photo bytes for visual classification")
+
+
+class AutoCatalogResult(BaseModel):
+    """Output specification for auto-cataloging and spec extraction."""
+    predicted_category: str = Field(..., description="Predicted top-level marketplace category")
+    predicted_subcategory: str = Field(..., description="Specific subcategory")
+    predicted_brand: Optional[str] = Field(None, description="Extracted brand name")
+    predicted_model: Optional[str] = Field(None, description="Extracted model or series name")
+    extracted_specs: Dict[str, Any] = Field(
+        default_factory=dict, description="Key specifications (storage, RAM, color, size, etc.)"
+    )
+    confidence: float = Field(..., ge=0.0, le=1.0)
+    suggested_tags: List[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------
+# Advanced Feature 10: Dispute Resolution Evidence Comparator
+# ---------------------------------------------------------
+
+class DisputeResolutionRecommendation(str, Enum):
+    REFUND_BUYER = "REFUND_BUYER"
+    RELEASE_TO_SELLER = "RELEASE_TO_SELLER"
+    REQUIRE_MORE_EVIDENCE = "REQUIRE_MORE_EVIDENCE"
+    MANUAL_INVESTIGATION = "MANUAL_INVESTIGATION"
+
+
+class DisputeEvidenceInput(BaseModel):
+    """Input specification for buyer-seller dispute evidence comparison."""
+    dispute_id: str
+    claimed_defect_description: str
+    pre_shipment_image_bytes: bytes = Field(..., description="Seller listing / pre-shipment photo")
+    post_delivery_image_bytes: bytes = Field(..., description="Buyer unboxing / post-delivery defect photo")
+
+
+class DisputeEvidenceResult(BaseModel):
+    """Output specification for dispute resolution evidence analysis."""
+    dispute_id: str
+    evidence_match_score: float = Field(
+        ..., ge=0.0, le=1.0, description="Visual similarity score between items"
+    )
+    defect_originated_prior_to_shipment: bool = Field(
+        ..., description="True if defect was already visible in seller's original photos"
+    )
+    defect_newly_introduced_in_transit: bool = Field(
+        ..., description="True if defect appears exclusively in buyer unboxing photo"
+    )
+    recommendation: DisputeResolutionRecommendation
+    confidence: float = Field(..., ge=0.0, le=1.0)
+    rationale_th: str = Field(..., description="Thai objective reasoning report for human moderator")
+
+

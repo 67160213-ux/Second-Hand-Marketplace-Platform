@@ -1,3 +1,5 @@
+import io
+from PIL import Image
 from fastapi.testclient import TestClient
 import pytest
 from handtoyou_detector.server import app
@@ -50,3 +52,26 @@ def test_api_price_valuation():
     data = res.json()
     assert data["suggested_price"] > 0
     assert "factor_breakdown" in data
+
+
+def test_api_auto_catalog_extract():
+    payload = {"title_hint": "ขาย iPad Pro 11 M2 128GB สี Space Gray"}
+    res = client.post("/v1/catalog/auto-extract", json=payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["predicted_brand"] == "Apple"
+    assert data["predicted_category"] == "Electronics"
+    assert data["extracted_specs"].get("storage_capacity") == "128GB"
+
+
+def test_api_vision_verify_photo():
+    img = Image.new("RGB", (100, 100), color="white")
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+
+    files = {"image": ("test.jpg", buf.getvalue(), "image/jpeg")}
+    res = client.post("/v1/vision/verify-photo", files=files)
+    assert res.status_code == 200
+    data = res.json()
+    assert "badge" in data
+    assert "is_stock_photo" in data

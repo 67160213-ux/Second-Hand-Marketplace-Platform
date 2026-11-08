@@ -53,3 +53,4 @@ for warn in chat_result.warnings:
     print(f" - {warn}")
 if chat_result.safety_banner_th:
     print(f"\nSafety Alert: {chat_result.safety_banner_th}")
+

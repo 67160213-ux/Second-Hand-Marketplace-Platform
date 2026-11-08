@@ -58,3 +58,4 @@ def test_custom_plugin_registration_and_hook():
     # Test unregister
     registry.unregister("sample-test-plugin")
     assert len(registry.list_plugins()) == 0
+

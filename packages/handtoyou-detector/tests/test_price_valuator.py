@@ -39,3 +39,4 @@ def test_age_and_defect_penalties():
     assert res_no_defects.suggested_price > res_with_defects.suggested_price
     assert res_with_defects.factor_breakdown.defect_deduction == 16.0  # 2 * 8%
     assert res_with_defects.factor_breakdown.estimated_depreciation_pct > 0
+

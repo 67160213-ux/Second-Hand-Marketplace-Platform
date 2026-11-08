@@ -69,3 +69,4 @@ def test_distinct_images_do_not_flag_duplicate():
 
     assert result.is_duplicate is False
     assert len(result.matching_item_ids) == 0
+

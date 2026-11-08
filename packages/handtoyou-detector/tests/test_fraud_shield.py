@@ -68,3 +68,4 @@ def test_chat_scam_screening():
     assert len(result.warnings) >= 2
     assert result.safety_banner_th is not None
     assert "Escrow" in result.safety_banner_th
+
