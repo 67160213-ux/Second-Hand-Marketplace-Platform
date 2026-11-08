@@ -133,7 +133,7 @@ export default function ProductDetailPage() {
     aiPriceBenchmark && product.price <= aiPriceBenchmark.suggested_price;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 pb-28 md:pb-8">
       {/* Breadcrumb Navigation */}
       <nav className="flex items-center gap-2 text-xs font-medium text-slate-500">
         <Link href="/" className="hover:text-blue-600 transition">
@@ -249,7 +249,7 @@ export default function ProductDetailPage() {
               <button
                 type="button"
                 onClick={() => router.push(`/checkout?productId=${product.id}`)}
-                className="w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 transition active:scale-[0.98]"
+                className="w-full py-3.5 px-4 bg-orange-600 hover:bg-orange-700 active:scale-[0.98] text-white font-extrabold rounded-xl shadow-lg shadow-orange-600/30 flex items-center justify-center gap-2 transition"
               >
                 <ShoppingBag className="w-5 h-5" />
                 <span>Buy Now (Escrow Protected)</span>
@@ -386,6 +386,51 @@ export default function ProductDetailPage() {
           </div>
         </div>
       )}
+
+      {/* Mobile Sticky Bottom Action Bar */}
+      <aside
+        aria-label="การสั่งซื้อด่วน"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-3 shadow-2xl"
+      >
+        <div className="max-w-md mx-auto flex items-center justify-between gap-3">
+          <div className="flex flex-col">
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] text-slate-500 font-medium">ราคาพิเศษ</span>
+              {isGoodDeal && (
+                <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.2 rounded">
+                  ดีลคุ้มค่า
+                </span>
+              )}
+            </div>
+            <div className="text-xl font-black text-slate-900 tracking-tight leading-none mt-0.5">
+              ฿{Number(product.price).toLocaleString()}
+            </div>
+            <div className="flex items-center gap-1 text-[10px] text-emerald-600 font-medium mt-1">
+              <ShieldCheck className="w-3 h-3 shrink-0" />
+              <span>คุ้มครองด้วย Escrow</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/messages?productId=${product.id}`}
+              className="h-11 w-11 rounded-xl border border-slate-300 flex items-center justify-center text-slate-700 hover:bg-slate-50 active:scale-95 transition shrink-0"
+              aria-label="แช็ตคุยกับผู้ขาย"
+            >
+              <MessageSquare className="w-5 h-5 text-blue-600" />
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => router.push(`/checkout?productId=${product.id}`)}
+              className="h-11 px-5 rounded-xl bg-orange-600 hover:bg-orange-700 active:scale-95 text-white font-extrabold text-sm flex items-center gap-1.5 shadow-md shadow-orange-600/30 transition shrink-0"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>ซื้อทันที (Escrow)</span>
+            </button>
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }

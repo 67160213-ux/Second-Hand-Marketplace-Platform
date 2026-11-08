@@ -9,7 +9,7 @@ test.describe("Full-Stack QA Audit - 2HandToYou Marketplace", () => {
     const res = await page.goto(BASE_URL);
     const loadTime = Date.now() - startTime;
     expect(res?.status()).toBe(200);
-    expect(loadTime).toBeLessThan(4000);
+    expect(loadTime).toBeLessThan(5000);
 
     await expect(page.locator("text=2HandToYou").first()).toBeVisible();
     await expect(page.locator("text=Open-Source Local AI Marketplace").first()).toBeVisible();

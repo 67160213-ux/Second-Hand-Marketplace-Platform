@@ -19,6 +19,9 @@ import {
   FileCheck,
   ExternalLink,
   Building2,
+  Copy,
+  Check,
+  Lock,
 } from "lucide-react";
 
 function CheckoutContent() {
@@ -44,6 +47,26 @@ function CheckoutContent() {
   // PromptPay.io dynamic QR generation
   const promptpayId = "0812345678";
   const promptpayQrUrl = `https://promptpay.io/${promptpayId}/${total}.png`;
+  const [copiedPromptPay, setCopiedPromptPay] = useState(false);
+
+  const handleCopyPromptPay = async () => {
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(promptpayId);
+      } else {
+        const textArea = document.createElement("textarea");
+        textArea.value = promptpayId;
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textArea);
+      }
+    } catch (err) {
+      console.warn("Clipboard copy fallback:", err);
+    }
+    setCopiedPromptPay(true);
+    setTimeout(() => setCopiedPromptPay(false), 2500);
+  };
 
   // Bank Transfer Slip state
   const [slipFile, setSlipFile] = useState<string | null>(null);
@@ -202,7 +225,7 @@ function CheckoutContent() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-24 md:py-10 space-y-8">
       <div>
         <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
           Escrow Checkout
@@ -351,14 +374,39 @@ function CheckoutContent() {
                   <span className="text-[10px] opacity-80">(via promptpay.io)</span>
                 </div>
 
-                <div className="bg-white p-4 mx-auto rounded-2xl border border-slate-300 shadow-sm max-w-[260px] space-y-2">
+                <div className="bg-white p-4 mx-auto rounded-2xl border border-slate-300 shadow-sm max-w-[280px] space-y-3">
                   <img
                     src={promptpayQrUrl}
                     alt={`PromptPay QR ฿${total}`}
                     className="w-52 h-52 mx-auto object-contain rounded-lg"
                   />
-                  <div className="text-[11px] text-slate-500 font-mono">
-                    Account: <strong className="text-slate-800">{promptpayId}</strong>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center justify-between text-left">
+                    <div>
+                      <div className="text-[10px] text-slate-500">หมายเลขพร้อมเพย์ (PromptPay ID)</div>
+                      <div className="text-xs font-mono font-bold text-slate-900">{promptpayId}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyPromptPay}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 shrink-0 shadow-sm ${
+                        copiedPromptPay
+                          ? "bg-emerald-600 text-white"
+                          : "bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 active:scale-95"
+                      }`}
+                      title="คัดลอกหมายเลขพร้อมเพย์ไปวางในแอปธนาคาร"
+                    >
+                      {copiedPromptPay ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>คัดลอกแล้ว!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>คัดลอก</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                   <div className="text-[11px] text-slate-500">
                     Beneficiary: <span className="font-semibold text-slate-800">2HandToYou Escrow Trust</span>
@@ -482,17 +530,39 @@ function CheckoutContent() {
               </div>
             </div>
 
+            {/* Escrow Trust Assurance Card */}
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 space-y-2">
+              <div className="flex items-center gap-2 text-emerald-900 font-bold text-xs">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>การันตีความปลอดภัยด้วย Escrow 100%</span>
+              </div>
+              <ul className="text-[11px] text-emerald-800 space-y-1">
+                <li className="flex items-start gap-1.5">
+                  <span className="text-emerald-500 font-bold">•</span>
+                  <span>ยอดเงินจะถูกพักไว้ที่ระบบกลางอย่างปลอดภัย</span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <span className="text-emerald-500 font-bold">•</span>
+                  <span>ผู้ขายจะได้รับเงินเมื่อคุณได้รับสินค้าและตรวจสอบแล้วเท่านั้น</span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <span className="text-emerald-500 font-bold">•</span>
+                  <span>หากสินค้าชำรุดหรือไม่ตรงปก ยื่นขอคืนเงินได้เต็มจำนวนภายใน 48 ชม.</span>
+                </li>
+              </ul>
+            </div>
+
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-sm rounded-xl shadow-md transition flex items-center justify-center gap-2"
+              className="w-full py-4 bg-orange-600 hover:bg-orange-700 active:scale-[0.98] text-white font-extrabold text-sm rounded-xl shadow-lg shadow-orange-600/30 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <span>{isLoading ? "Securing in Escrow..." : "Confirm & Pay (Escrow)"}</span>
+              <span>{isLoading ? "Securing in Escrow..." : "Confirm & Pay (Escrow) • ยืนยันชำระเงิน"}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
-            <div className="pt-2 flex items-start gap-2 text-[11px] text-slate-500">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            <div className="pt-1 flex items-start gap-2 text-[11px] text-slate-500">
+              <Lock className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
               <span>
                 Protected by 2HandToYou Escrow: The seller is not paid until you verify the package.
               </span>
