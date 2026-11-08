@@ -72,3 +72,4 @@ class ValidationException(MarketplaceException):
             message=message,
             details=details,
         )
+

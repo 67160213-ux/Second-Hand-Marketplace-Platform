@@ -89,3 +89,4 @@ async def test_chat_and_counter_offer_workflow(client: AsyncClient):
     )
     assert accept_res.status_code == 200
     assert accept_res.json()["data"]["status"] == "ACCEPTED"
+

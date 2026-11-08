@@ -42,3 +42,4 @@ export async function fetchApi<T>(
   }
   return json;
 }
+

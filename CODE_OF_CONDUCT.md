@@ -18,3 +18,4 @@ Examples of unacceptable behavior:
 
 ## Enforcement
 Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leadership at security@2handtoyou.org. All complaints will be reviewed and investigated promptly and fairly.
+

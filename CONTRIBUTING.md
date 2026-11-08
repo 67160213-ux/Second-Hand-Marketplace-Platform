@@ -38,3 +38,4 @@ Use conventional commits:
 - [ ] New functionality is covered by automated tests.
 - [ ] Environment variables are documented in `.env.example`.
 - [ ] Documentation has been updated.
+

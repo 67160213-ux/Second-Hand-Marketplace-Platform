@@ -93,3 +93,4 @@ async def test_ai_image_duplicate_check(client: AsyncClient):
     data = res.json()["data"]
     assert "is_duplicate" in data
     assert "highest_similarity" in data
+

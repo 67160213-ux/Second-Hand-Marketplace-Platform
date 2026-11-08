@@ -50,3 +50,4 @@ class UserProfileUpdateRequest(BaseModel):
     bio: Optional[str] = Field(None, max_length=1000)
     province: Optional[str] = Field(None, max_length=64)
     district: Optional[str] = Field(None, max_length=64)
+

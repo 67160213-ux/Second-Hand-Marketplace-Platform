@@ -49,3 +49,4 @@ jobs:
 
       - name: Build Next.js App
         run: npm run build --workspace=apps/web
+

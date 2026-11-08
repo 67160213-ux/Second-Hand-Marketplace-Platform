@@ -125,3 +125,4 @@ async def delete_product(
 ):
     await CatalogService.delete_product(db, product_id, current_user)
     return ResponseEnvelope(success=True, data={"message": "Product listing archived successfully"})
+

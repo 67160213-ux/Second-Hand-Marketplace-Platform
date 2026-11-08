@@ -90,3 +90,4 @@ async def test_wishlist_cart_and_checkout_pipeline(client: AsyncClient):
     # Verify product is now RESERVED
     prod_check = await client.get(f"/api/v1/products/{prod_id}")
     assert prod_check.json()["data"]["status"] == "RESERVED"
+

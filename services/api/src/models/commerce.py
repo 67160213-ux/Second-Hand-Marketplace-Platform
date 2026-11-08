@@ -186,3 +186,4 @@ class Shipment(Base):
     delivered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     order: Mapped["Order"] = relationship("Order", back_populates="shipment")
+

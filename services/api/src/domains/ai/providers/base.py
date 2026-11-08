@@ -38,3 +38,4 @@ class BaseAIProvider(ABC):
     ) -> FraudRiskScoreResponse:
         """Analyze textual and pricing anomalies for scam / fraud detection."""
         pass
+

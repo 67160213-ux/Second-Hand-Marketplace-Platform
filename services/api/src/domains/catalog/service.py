@@ -304,3 +304,4 @@ class CatalogService:
 
         serialized = [CatalogService.serialize_product(p) for p in products]
         return serialized, meta
+

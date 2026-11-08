@@ -53,3 +53,4 @@ class ConversationResponse(BaseModel):
     last_message_at: datetime
     unread_count: int = 0
     latest_message: Optional[str] = None
+

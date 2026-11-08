@@ -97,3 +97,4 @@ class ProductFilterParams(BaseModel):
     sort: str = Field("newest", description="newest | price_asc | price_desc | views")
     page: int = Field(1, ge=1)
     limit: int = Field(20, ge=1, le=100)
+

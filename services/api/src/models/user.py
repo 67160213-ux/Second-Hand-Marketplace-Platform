@@ -113,3 +113,4 @@ class SellerVerification(Base):
     )
 
     user: Mapped["User"] = relationship("User", back_populates="seller_verification")
+

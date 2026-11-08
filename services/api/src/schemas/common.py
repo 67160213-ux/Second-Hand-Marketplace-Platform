@@ -22,3 +22,4 @@ class ErrorDetail(BaseModel):
     code: str
     message: str
     details: Optional[List[dict]] = None
+

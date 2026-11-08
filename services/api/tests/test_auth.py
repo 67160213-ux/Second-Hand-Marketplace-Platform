@@ -55,3 +55,4 @@ async def test_user_registration_and_login(client: AsyncClient):
     }
     res_bad = await client.post("/api/v1/auth/login", json=bad_login)
     assert res_bad.status_code == 401
+

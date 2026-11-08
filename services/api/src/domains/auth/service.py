@@ -159,3 +159,4 @@ class AuthService:
         await db.commit()
         await db.refresh(user)
         return AuthService.serialize_profile(user)
+

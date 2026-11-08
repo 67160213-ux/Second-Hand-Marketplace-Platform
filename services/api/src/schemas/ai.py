@@ -50,3 +50,4 @@ class FraudRiskScoreResponse(BaseModel):
     severity: str  # LOW, MEDIUM, HIGH, CRITICAL
     flagged_reasons: List[str]
     recommended_action: str  # APPROVE, REQUIRE_REVIEW, REJECT
+

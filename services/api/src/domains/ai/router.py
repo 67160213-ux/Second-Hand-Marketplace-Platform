@@ -81,3 +81,4 @@ async def fraud_check(
         user_age_days=user_age_days,
     )
     return ResponseEnvelope(success=True, data=score_res)
+

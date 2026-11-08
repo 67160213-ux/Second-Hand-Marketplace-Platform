@@ -85,3 +85,4 @@ class Offer(Base):
     )
 
     conversation: Mapped["Conversation"] = relationship("Conversation", back_populates="offers")
+

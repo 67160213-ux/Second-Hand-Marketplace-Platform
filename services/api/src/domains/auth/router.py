@@ -105,3 +105,4 @@ async def update_me(
 ):
     updated = await AuthService.update_profile(db, current_user, data)
     return ResponseEnvelope(success=True, data=updated)
+

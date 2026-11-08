@@ -72,3 +72,4 @@ async def test_catalog_lifecycle_and_search(client: AsyncClient):
     search_data = res_search.json()
     assert search_data["meta"]["total"] >= 1
     assert search_data["data"][0]["id"] == prod_id
+
