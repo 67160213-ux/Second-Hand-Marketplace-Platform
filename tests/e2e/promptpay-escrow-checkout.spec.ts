@@ -43,3 +43,4 @@ test.describe("PromptPay.io & Escrow Checkout E2E Flow", () => {
     await expect(page.locator("text=2HandToYou Escrow")).toBeVisible();
   });
 });
+

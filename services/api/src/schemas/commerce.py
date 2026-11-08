@@ -86,6 +86,26 @@ class SlipVerificationResponse(BaseModel):
     message: str
 
 
+class ShipmentResponse(BaseModel):
+    id: str
+    carrier: str
+    tracking_number: Optional[str] = None
+    shipping_status: str
+    dispatched_at: Optional[datetime] = None
+    delivered_at: Optional[datetime] = None
+
+
+class OrderShipmentRequest(BaseModel):
+    carrier: str = Field("THAILAND_POST", description="THAILAND_POST | KERRY_EXPRESS | FLASH_EXPRESS")
+    tracking_number: str
+
+
+class OrderDisputeRequest(BaseModel):
+    reason: str
+    evidence_image_url: Optional[str] = None
+    description: Optional[str] = None
+
+
 class OrderResponse(BaseModel):
     id: str
     order_number: str
@@ -99,3 +119,4 @@ class OrderResponse(BaseModel):
     created_at: datetime
     items: List[OrderItemResponse] = Field(default_factory=list)
     payment: Optional[PaymentResponse] = None
+    shipment: Optional[ShipmentResponse] = None

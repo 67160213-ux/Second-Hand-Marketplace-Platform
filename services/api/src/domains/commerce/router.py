@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 import uuid
-from typing import List
-from fastapi import APIRouter, Depends, status
-from sqlalchemy import select
+from typing import List, Optional
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from services.api.src.core.database import get_db
 from services.api.src.core.exceptions import (
@@ -30,9 +30,12 @@ from services.api.src.schemas.commerce import (
     CartItemResponse,
     CartResponse,
     OrderCreateRequest,
+    OrderDisputeRequest,
     OrderItemResponse,
     OrderResponse,
+    OrderShipmentRequest,
     PaymentResponse,
+    ShipmentResponse,
     SlipVerificationRequest,
     SlipVerificationResponse,
     WishlistItemResponse,
@@ -518,3 +521,214 @@ async def verify_order_slip(
             message="Payment slip verified successfully. Funds are held in 2HandToYou Escrow Guarantee.",
         ),
     )
+
+
+def _build_order_response(order: Order) -> OrderResponse:
+    payment_resp = None
+    if order.payment:
+        qr_url = (
+            f"https://promptpay.io/0812345678/{float(order.total_amount):.2f}.png"
+            if order.payment.provider == "PROMPTPAY"
+            else None
+        )
+        payment_resp = PaymentResponse(
+            id=order.payment.id,
+            provider=order.payment.provider,
+            transaction_reference=order.payment.transaction_reference,
+            amount=float(order.payment.amount),
+            currency=order.payment.currency,
+            status=order.payment.status,
+            paid_at=order.payment.paid_at,
+            qr_code_url=qr_url,
+        )
+
+    shipment_resp = None
+    if order.shipment:
+        shipment_resp = ShipmentResponse(
+            id=order.shipment.id,
+            carrier=order.shipment.carrier,
+            tracking_number=order.shipment.tracking_number,
+            shipping_status=order.shipment.shipping_status,
+            dispatched_at=order.shipment.dispatched_at,
+            delivered_at=order.shipment.delivered_at,
+        )
+
+    items_resp = [
+        OrderItemResponse(
+            id=item.id,
+            product_id=item.product_id,
+            negotiated_price=float(item.negotiated_price),
+            product_snapshot=item.product_snapshot_json,
+        )
+        for item in (order.items or [])
+    ]
+
+    return OrderResponse(
+        id=order.id,
+        order_number=order.order_number,
+        buyer_id=order.buyer_id,
+        seller_id=order.seller_id,
+        subtotal=float(order.subtotal),
+        shipping_fee=float(order.shipping_fee),
+        total_amount=float(order.total_amount),
+        status=order.status,
+        shipping_address=order.shipping_address_json,
+        created_at=order.created_at,
+        items=items_resp,
+        payment=payment_resp,
+        shipment=shipment_resp,
+    )
+
+
+# -------------------------------------------------------------
+# Order Lifecycle & Escrow Release Endpoints
+# -------------------------------------------------------------
+@router.get(
+    "/orders",
+    response_model=ResponseEnvelope[List[OrderResponse]],
+    summary="List all purchases and sales for the authenticated user",
+)
+async def list_user_orders(
+    role: str = Query("all", description="all | buyer | seller"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if role == "buyer":
+        stmt = select(Order).where(Order.buyer_id == current_user.id).order_by(Order.created_at.desc())
+    elif role == "seller":
+        stmt = select(Order).where(Order.seller_id == current_user.id).order_by(Order.created_at.desc())
+    else:
+        stmt = (
+            select(Order)
+            .where(or_(Order.buyer_id == current_user.id, Order.seller_id == current_user.id))
+            .order_by(Order.created_at.desc())
+        )
+
+    res = await db.execute(stmt)
+    orders = res.scalars().all()
+    return ResponseEnvelope(
+        success=True,
+        data=[_build_order_response(o) for o in orders],
+    )
+
+
+@router.get(
+    "/orders/{order_id}",
+    response_model=ResponseEnvelope[OrderResponse],
+    summary="Get single order details and escrow status",
+)
+async def get_order_detail(
+    order_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    order = await db.get(Order, order_id)
+    if not order:
+        raise NotFoundException("Order", order_id)
+
+    if order.buyer_id != current_user.id and order.seller_id != current_user.id:
+        raise ForbiddenException("You do not have access to view this order.")
+
+    return ResponseEnvelope(success=True, data=_build_order_response(order))
+
+
+@router.post(
+    "/orders/{order_id}/ship",
+    response_model=ResponseEnvelope[OrderResponse],
+    summary="Seller marks order as shipped with carrier tracking code",
+)
+async def ship_order(
+    order_id: str,
+    data: OrderShipmentRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    order = await db.get(Order, order_id)
+    if not order:
+        raise NotFoundException("Order", order_id)
+
+    if order.seller_id != current_user.id:
+        raise ForbiddenException("Only the seller can fulfill and ship this order.")
+
+    if order.status not in ["PAID", "PROCESSING"]:
+        raise ConflictException(f"Cannot dispatch an order with status: {order.status}")
+
+    now = datetime.now(timezone.utc)
+    if not order.shipment:
+        order.shipment = Shipment(
+            order_id=order.id,
+            carrier=data.carrier,
+            tracking_number=data.tracking_number,
+            shipping_status="IN_TRANSIT",
+            dispatched_at=now,
+        )
+        db.add(order.shipment)
+    else:
+        order.shipment.carrier = data.carrier
+        order.shipment.tracking_number = data.tracking_number
+        order.shipment.shipping_status = "IN_TRANSIT"
+        order.shipment.dispatched_at = now
+
+    order.status = "SHIPPED"
+    await db.commit()
+    await db.refresh(order)
+
+    return ResponseEnvelope(success=True, data=_build_order_response(order))
+
+
+@router.post(
+    "/orders/{order_id}/confirm-delivery",
+    response_model=ResponseEnvelope[OrderResponse],
+    summary="Buyer confirms delivery; releases Escrow guarantee funds to seller",
+)
+async def confirm_delivery_and_release_escrow(
+    order_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    order = await db.get(Order, order_id)
+    if not order:
+        raise NotFoundException("Order", order_id)
+
+    if order.buyer_id != current_user.id:
+        raise ForbiddenException("Only the buyer can verify goods and confirm delivery.")
+
+    if order.status != "SHIPPED":
+        raise ConflictException("Only shipped orders can have delivery confirmed.")
+
+    now = datetime.now(timezone.utc)
+    if order.shipment:
+        order.shipment.shipping_status = "DELIVERED"
+        order.shipment.delivered_at = now
+
+    # Release Escrow funds to seller
+    order.status = "COMPLETED"
+    await db.commit()
+    await db.refresh(order)
+
+    return ResponseEnvelope(success=True, data=_build_order_response(order))
+
+
+@router.post(
+    "/orders/{order_id}/dispute",
+    response_model=ResponseEnvelope[OrderResponse],
+    summary="Buyer opens dispute on received items with photographic evidence",
+)
+async def open_order_dispute(
+    order_id: str,
+    data: OrderDisputeRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    order = await db.get(Order, order_id)
+    if not order:
+        raise NotFoundException("Order", order_id)
+
+    if order.buyer_id != current_user.id:
+        raise ForbiddenException("Only the buyer can report an issue or open a dispute.")
+
+    order.status = "DISPUTED"
+    await db.commit()
+    await db.refresh(order)
+
+    return ResponseEnvelope(success=True, data=_build_order_response(order))

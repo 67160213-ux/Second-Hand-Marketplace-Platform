@@ -259,4 +259,29 @@ async def test_promptpay_order_and_slip_verification(client: AsyncClient):
     assert dup_res.status_code == 409
     assert "Duplicate slip detected" in dup_res.json()["error"]["message"]
 
+    # --- Test Full Order Lifecycle: Ship -> Confirm Delivery -> Escrow Settlement ---
+    # 1. Seller ships order
+    ship_res = await client.post(
+        f"/api/v1/orders/{order_id}/ship",
+        json={"carrier": "THAILAND_POST", "tracking_number": "THP12345678TH"},
+        headers=seller_headers,
+    )
+    assert ship_res.status_code == 200
+    assert ship_res.json()["data"]["status"] == "SHIPPED"
+    assert ship_res.json()["data"]["shipment"]["tracking_number"] == "THP12345678TH"
+
+    # 2. Buyer confirms delivery & releases escrow
+    confirm_res = await client.post(
+        f"/api/v1/orders/{order_id}/confirm-delivery",
+        headers=buyer_headers,
+    )
+    assert confirm_res.status_code == 200
+    assert confirm_res.json()["data"]["status"] == "COMPLETED"
+
+    # 3. Buyer lists their orders
+    list_res = await client.get("/api/v1/orders?role=buyer", headers=buyer_headers)
+    assert list_res.status_code == 200
+    assert len(list_res.json()["data"]) >= 1
+
+
 

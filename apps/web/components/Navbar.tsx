@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Sparkles, ShoppingCart, MessageSquare, Shield, User, Compass } from "lucide-react";
+import { Sparkles, ShoppingCart, MessageSquare, Shield, User, Compass, Package } from "lucide-react";
 
 export function Navbar() {
   return (
@@ -31,6 +31,10 @@ export function Navbar() {
           <Link href="/messages" className="hover:text-blue-600 flex items-center gap-1 transition">
             <MessageSquare className="w-4 h-4" />
             <span>Chat & Offers</span>
+          </Link>
+          <Link href="/orders" className="hover:text-blue-600 flex items-center gap-1 transition">
+            <Package className="w-4 h-4" />
+            <span>Orders & Escrow</span>
           </Link>
           <Link href="/admin" className="hover:text-purple-600 flex items-center gap-1 transition">
             <Shield className="w-4 h-4 text-purple-600" />
