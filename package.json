@@ -11,6 +11,7 @@
     "dev": "npm run dev --workspace=apps/web",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "test:e2e": "playwright test",
     "lint": "npm run lint --workspaces --if-present"
   },
   "keywords": [
@@ -22,6 +23,8 @@
     "open-source"
   ],
   "author": "2HandToYou Community",
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@playwright/test": "^1.65.0"
+  }
 }
-

@@ -62,6 +62,28 @@ class PaymentResponse(BaseModel):
     currency: str
     status: str
     paid_at: Optional[datetime] = None
+    qr_code_url: Optional[str] = None
+
+
+class SlipVerificationRequest(BaseModel):
+    slip_image_url: Optional[str] = None
+    slip_image_base64: Optional[str] = None
+    transferred_amount: Optional[float] = None
+    bank_name: Optional[str] = Field("KBANK", description="Recognized Thai bank (KBANK, SCB, KTB, BBL, TTB, GSB)")
+    transaction_ref: Optional[str] = None
+
+
+class SlipVerificationResponse(BaseModel):
+    is_valid: bool
+    verified_at: datetime
+    order_id: str
+    order_number: str
+    transferred_amount: float
+    expected_amount: float
+    bank_name: str
+    transaction_ref: str
+    escrow_status: str
+    message: str
 
 
 class OrderResponse(BaseModel):

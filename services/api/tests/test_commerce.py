@@ -146,3 +146,117 @@ async def test_order_rejects_unapproved_offered_price_tampering(client: AsyncCli
     assert order_res.status_code == 403
     assert "unapproved offered price" in order_res.json()["error"]["message"]
 
+
+@pytest.mark.asyncio
+async def test_promptpay_order_and_slip_verification(client: AsyncClient):
+    """Test PromptPay QR creation with promptpay.io and bank transfer slip verification."""
+    # Register seller & buyer
+    seller_res = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "seller.pp@example.com", "password": "Password123!", "display_name": "PPSeller", "pdpa_consent": True},
+    )
+    seller_token = seller_res.json()["data"]["access_token"]
+    seller_headers = {"Authorization": f"Bearer {seller_token}"}
+
+    buyer_res = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "buyer.pp@example.com", "password": "Password123!", "display_name": "PPBuyer", "pdpa_consent": True},
+    )
+    buyer_token = buyer_res.json()["data"]["access_token"]
+    buyer_headers = {"Authorization": f"Bearer {buyer_token}"}
+
+    cat_id = (await client.get("/api/v1/categories")).json()["data"][0]["id"]
+    cond_id = (await client.get("/api/v1/conditions")).json()["data"][0]["id"]
+
+    prod_res = await client.post(
+        "/api/v1/products",
+        json={
+            "title": "iPad Air M2 128GB Blue",
+            "description": "Like new condition with box",
+            "price": 20000.0,
+            "category_id": cat_id,
+            "condition_id": cond_id,
+            "location_province": "Bangkok",
+            "location_district": "Chatuchak",
+        },
+        headers=seller_headers,
+    )
+    prod_id = prod_res.json()["data"]["id"]
+
+    # Buyer creates order with PROMPTPAY
+    order_payload = {
+        "product_id": prod_id,
+        "payment_provider": "PROMPTPAY",
+        "shipping_address": {
+            "recipient_name": "PromptPay Buyer",
+            "phone_number": "0899999999",
+            "street_address": "456 Sukhumvit Road",
+            "district": "Watthana",
+            "province": "Bangkok",
+            "postal_code": "10110",
+        },
+    }
+    order_res = await client.post("/api/v1/orders", json=order_payload, headers=buyer_headers)
+    assert order_res.status_code == 201
+    order_data = order_res.json()["data"]
+    order_id = order_data["id"]
+    assert order_data["status"] == "PENDING_PAYMENT"
+    assert "https://promptpay.io/0812345678" in order_data["payment"]["qr_code_url"]
+
+    # Verify slip with matching amount
+    slip_payload = {
+        "transferred_amount": 20050.0,  # 20,000 + 50 shipping
+        "bank_name": "KBANK",
+        "transaction_ref": "SLIP-TEST-12345",
+    }
+    verify_res = await client.post(f"/api/v1/orders/{order_id}/verify-slip", json=slip_payload, headers=buyer_headers)
+    assert verify_res.status_code == 200
+    verify_data = verify_res.json()["data"]
+    assert verify_data["is_valid"] is True
+    assert verify_data["escrow_status"] == "ESCROW_LOCKED"
+
+    # Anti-replay: submitting duplicate slip for another order should be rejected
+    prod2_res = await client.post(
+        "/api/v1/products",
+        json={
+            "title": "AirPods Pro 2",
+            "description": "Mint condition",
+            "price": 5000.0,
+            "category_id": cat_id,
+            "condition_id": cond_id,
+            "location_province": "Bangkok",
+            "location_district": "Chatuchak",
+        },
+        headers=seller_headers,
+    )
+    prod2_id = prod2_res.json()["data"]["id"]
+    order2_res = await client.post(
+        "/api/v1/orders",
+        json={
+            "product_id": prod2_id,
+            "payment_provider": "PROMPTPAY",
+            "shipping_address": {
+                "recipient_name": "PromptPay Buyer",
+                "phone_number": "0899999999",
+                "street_address": "456 Sukhumvit Road",
+                "district": "Watthana",
+                "province": "Bangkok",
+                "postal_code": "10110",
+            },
+        },
+        headers=buyer_headers,
+    )
+    assert order2_res.status_code == 201
+    order2_id = order2_res.json()["data"]["id"]
+
+    # Reuse previous slip reference
+    duplicate_slip = {
+        "transferred_amount": 5050.0,
+        "bank_name": "KBANK",
+        "transaction_ref": "SLIP-TEST-12345",
+    }
+    dup_res = await client.post(f"/api/v1/orders/{order2_id}/verify-slip", json=duplicate_slip, headers=buyer_headers)
+    assert dup_res.status_code == 409
+    assert "Duplicate slip detected" in dup_res.json()["error"]["message"]
+
+

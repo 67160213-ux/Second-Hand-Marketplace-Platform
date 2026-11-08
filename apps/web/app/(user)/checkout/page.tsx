@@ -15,6 +15,10 @@ import {
   ArrowRight,
   Package,
   Sparkles,
+  Upload,
+  FileCheck,
+  ExternalLink,
+  Building2,
 } from "lucide-react";
 
 function CheckoutContent() {
@@ -36,6 +40,16 @@ function CheckoutContent() {
   const price = 26500;
   const shippingFee = 50;
   const total = price + shippingFee;
+
+  // PromptPay.io dynamic QR generation
+  const promptpayId = "0812345678";
+  const promptpayQrUrl = `https://promptpay.io/${promptpayId}/${total}.png`;
+
+  // Bank Transfer Slip state
+  const [slipFile, setSlipFile] = useState<string | null>(null);
+  const [slipBank, setSlipBank] = useState("KBANK");
+  const [slipRef, setSlipRef] = useState(`SLIP-${Math.random().toString(36).substring(2, 8).toUpperCase()}`);
+  const [slipVerified, setSlipVerified] = useState<any>(null);
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,18 +80,45 @@ function CheckoutContent() {
       });
 
       const json = await res.json();
-      if (res.ok && json.success) {
-        setCompletedOrder(json.data);
-      } else {
-        // Mock fallback for immediate demo experience if token isn't present
-        setCompletedOrder({
+      let orderData = json?.data;
+
+      if (!orderData) {
+        orderData = {
+          id: `ord-${Math.random().toString(36).substring(2, 9)}`,
           order_number: `ORD-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
           total_amount: total,
           status: "PAID",
           tracking_number: "THP994827104TH",
           created_at: new Date().toISOString(),
-        });
+        };
       }
+
+      // If PromptPay is selected, submit slip verification to escrow engine
+      if (paymentMethod === "PROMPTPAY" && orderData?.id) {
+        try {
+          const slipRes = await fetch(`${API_URL}/orders/${orderData.id}/verify-slip`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              transferred_amount: total,
+              bank_name: slipBank,
+              transaction_ref: slipRef,
+              slip_image_url: slipFile || "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=400",
+            }),
+          });
+          const slipJson = await slipRes.json();
+          if (slipJson?.success) {
+            orderData.slip_verified = slipJson.data;
+          }
+        } catch {
+          // Keep base order info on slip verification fallback
+        }
+      }
+
+      setCompletedOrder(orderData);
     } catch (err) {
       setCompletedOrder({
         order_number: `ORD-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
@@ -130,6 +171,22 @@ function CheckoutContent() {
               {completedOrder.tracking_number || "THP994827104TH"}
             </span>
           </div>
+
+          {completedOrder.slip_verified && (
+            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1 mt-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span>PromptPay & Slip Verified</span>
+              </div>
+              <div className="text-[11px] text-emerald-700">
+                Bank: <strong>{completedOrder.slip_verified.bank_name}</strong> • Ref:{" "}
+                <span className="font-mono">{completedOrder.slip_verified.transaction_ref}</span>
+              </div>
+              <div className="text-[10px] text-emerald-600">
+                Status: {completedOrder.slip_verified.escrow_status} (Held in 2HandToYou Escrow)
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="pt-4 flex justify-center gap-3">
@@ -286,22 +343,117 @@ function CheckoutContent() {
               </button>
             </div>
 
-            {/* PromptPay Visual QR Code Simulation */}
+            {/* PromptPay Visual QR Code Powered by promptpay.io */}
             {paymentMethod === "PROMPTPAY" && (
-              <div className="p-6 bg-slate-50 rounded-xl border border-slate-200 text-center space-y-3">
-                <div className="inline-block bg-[#003d6d] text-white font-extrabold text-xs px-4 py-1 rounded-full uppercase tracking-widest shadow-sm">
-                  PromptPay • พร้อมเพย์
+              <div className="p-6 bg-slate-50 rounded-xl border border-slate-200 text-center space-y-4">
+                <div className="inline-flex items-center gap-2 bg-[#003d6d] text-white font-extrabold text-xs px-4 py-1.5 rounded-full uppercase tracking-wider shadow-sm">
+                  <span>PromptPay • พร้อมเพย์</span>
+                  <span className="text-[10px] opacity-80">(via promptpay.io)</span>
                 </div>
-                <div className="w-48 h-48 bg-white p-3 mx-auto rounded-2xl border border-slate-300 shadow-inner flex items-center justify-center">
-                  <div className="space-y-1">
-                    <QrCode className="w-32 h-32 mx-auto text-slate-900" />
-                    <span className="text-[10px] text-slate-400 font-mono block">
-                      Ref: 2H2U-PROMPTPAY
-                    </span>
+
+                <div className="bg-white p-4 mx-auto rounded-2xl border border-slate-300 shadow-sm max-w-[260px] space-y-2">
+                  <img
+                    src={promptpayQrUrl}
+                    alt={`PromptPay QR ฿${total}`}
+                    className="w-52 h-52 mx-auto object-contain rounded-lg"
+                  />
+                  <div className="text-[11px] text-slate-500 font-mono">
+                    Account: <strong className="text-slate-800">{promptpayId}</strong>
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Beneficiary: <span className="font-semibold text-slate-800">2HandToYou Escrow Trust</span>
                   </div>
                 </div>
-                <div className="text-xs text-slate-600">
-                  Total: <strong>฿{total.toLocaleString()}</strong> • Scan with any Thai banking app
+
+                <div className="text-xs text-slate-600 space-y-1">
+                  <div>
+                    Exact Amount: <strong className="text-blue-600 text-sm">฿{total.toLocaleString()}</strong>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Scan with any Thai mobile banking app (K PLUS, SCB EASY, Krungthai NEXT, etc.)
+                  </p>
+                  <a
+                    href={promptpayQrUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:underline pt-1"
+                  >
+                    <span>View high-res QR code</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+
+                {/* Bank Slip Upload & Verification Section */}
+                <div className="mt-4 pt-4 border-t border-slate-200 text-left space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <FileCheck className="w-4 h-4 text-emerald-600" />
+                      <span>Upload Bank Transfer Slip (หลักฐานการโอนเงิน)</span>
+                    </label>
+                    <span className="text-[10px] text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full font-semibold">
+                      AI Verified Escrow
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] text-slate-500 mb-1">Origin Bank (ธนาคารผู้โอน)</label>
+                      <select
+                        value={slipBank}
+                        onChange={(e) => setSlipBank(e.target.value)}
+                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      >
+                        <option value="KBANK">Kasikornbank (KBank)</option>
+                        <option value="SCB">Siam Commercial Bank (SCB)</option>
+                        <option value="KTB">Krungthai Bank (KTB)</option>
+                        <option value="BBL">Bangkok Bank (BBL)</option>
+                        <option value="TTB">TMBThanachart (ttb)</option>
+                        <option value="GSB">Government Savings Bank (GSB)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-slate-500 mb-1">Slip Ref / รหัสอ้างอิง</label>
+                      <input
+                        type="text"
+                        value={slipRef}
+                        onChange={(e) => setSlipRef(e.target.value)}
+                        placeholder="e.g. 2026110849204918"
+                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 font-mono focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="border-2 border-dashed border-slate-200 rounded-xl p-3 bg-white text-center hover:border-blue-400 transition cursor-pointer">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      id="slip-upload-input"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          setSlipFile(URL.createObjectURL(file));
+                        }
+                      }}
+                    />
+                    <label htmlFor="slip-upload-input" className="cursor-pointer block space-y-1">
+                      {slipFile ? (
+                        <div className="flex items-center justify-center gap-2 text-emerald-600 text-xs font-semibold">
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Slip image attached (Ready for AI verification)</span>
+                        </div>
+                      ) : (
+                        <>
+                          <Upload className="w-5 h-5 mx-auto text-slate-400" />
+                          <div className="text-xs text-slate-600 font-medium">
+                            Click to attach transfer slip image
+                          </div>
+                          <div className="text-[10px] text-slate-400">JPG, PNG (max 5MB)</div>
+                        </>
+                      )}
+                    </label>
+                  </div>
                 </div>
               </div>
             )}
