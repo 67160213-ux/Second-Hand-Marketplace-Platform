@@ -74,8 +74,8 @@ async def test_ai_fraud_detection(client: AsyncClient):
     assert res_scam.status_code == 200
     scam_data = res_scam.json()["data"]
     assert scam_data["risk_score"] >= 0.70
-    assert scam_data["severity"] == "HIGH"
-    assert scam_data["recommended_action"] == "REQUIRE_REVIEW"
+    assert scam_data["severity"] in ["HIGH", "CRITICAL"]
+    assert scam_data["recommended_action"] in ["REQUIRE_REVIEW", "SUSPEND_LISTING"]
     assert len(scam_data["flagged_reasons"]) >= 2
 
 

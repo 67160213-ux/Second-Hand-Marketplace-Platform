@@ -47,3 +47,4 @@ async def test_local_ai_chat_scam_screening(client: AsyncClient):
     clean_data = res_clean.json()["data"]
     assert clean_data["is_suspicious"] is False
     assert len(clean_data["warnings"]) == 0
+

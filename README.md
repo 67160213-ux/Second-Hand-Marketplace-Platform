@@ -24,6 +24,28 @@
 
 ---
 
+## 🛡️ Standalone Open-Source AI Detection Engine (`packages/handtoyou-detector`)
+
+The marketplace AI detection and intelligence system is packaged as an independent, open-source library that external platforms, researchers, and developers can use or extend directly:
+
+- **100% Local AI Execution:** Runs entirely on CPU with zero cloud API costs and zero external vendor lock-in.
+- **Strict IPO Implementation:** Implements all 6 modules from `2HandToYou_IPO_Template (Feature AI).xlsx`:
+  1. `RecommendationEngine`: Collaborative filtering & user behavior similarity
+  2. `PriceValuator`: Econometric condition decay matrix & defect deduction
+  3. `FraudShield`: Prohibited keywords, scam phrases, luxury severe price anomalies, and real-time chat screening
+  4. `DuplicateDetector`: Perceptual difference hashing (`dHash`/`aHash`) and bitwise Hamming distance
+  5. `SmartDescriptionGenerator`: SEO hashtags & buyer assurance copy
+  6. `MarketplaceTranslator`: Domain-adapted offline Thai ⇄ English commerce translation
+- **Multiple Integration Modes:**
+  - **Python SDK:** `from handtoyou_detector import FraudShield, DuplicateDetector, PriceValuator`
+  - **Standalone Microservice:** Run `uvicorn handtoyou_detector.server:app --port 8000` with full Swagger docs
+  - **CLI Tool:** Run `python -m handtoyou_detector.cli scan-chat "แอดไลน์โอนตรง"`
+  - **Extensible Plugin System:** Community developers can register custom PyTorch, YOLO, or LLM plugins via `BaseDetectorPlugin`
+
+👉 Full documentation, IPO matrices, and examples: [`packages/handtoyou-detector/README.md`](packages/handtoyou-detector/README.md)
+
+---
+
 ## 🏗️ Architecture Overview
 
 The system is architected as a **Modular Monolith** for core marketplace operations, separating AI capabilities through decoupled provider interfaces (`BaseAIProvider`):
@@ -31,10 +53,10 @@ The system is architected as a **Modular Monolith** for core marketplace operati
 ```
 apps/
   ├── web/                 # Next.js 14 App Router (Tailwind + shadcn/ui)
-  └── admin/               # Moderation & Operations Dashboard
+packages/
+  └── handtoyou-detector/  # Open-Source Local AI Detection Engine (Fraud, Hashing, Price Valuation)
 services/
-  ├── api/                 # FastAPI Modular Monolith (Auth, Catalog, Chat, Orders)
-  └── ai-service/          # Asynchronous ML Engine (Vision, Pricing, Fraud)
+  └── api/                 # FastAPI Modular Monolith (Auth, Catalog, Chat, Orders)
 infrastructure/
   └── docker/              # Nginx, MinIO, Redis, PostgreSQL orchestration
 docs/

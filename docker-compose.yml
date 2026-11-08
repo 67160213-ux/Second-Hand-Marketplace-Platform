@@ -33,25 +33,18 @@ services:
       - handtoyou-network
 
   # -------------------------------------------------------------
-  # AI Processing Engine (Computer Vision, Pricing, Fraud, NLP)
+  # AI Processing Engine (Open-Source HandToYou Detector)
   # -------------------------------------------------------------
   ai-service:
     build:
-      context: ./services/ai-service
+      context: ./packages/handtoyou-detector
       dockerfile: Dockerfile
     container_name: handtoyou-ai
     restart: unless-stopped
     ports:
-      - "8001:8001"
+      - "8001:8000"
     environment:
       - ENVIRONMENT=development
-      - REDIS_URL=redis://redis:6379/0
-      - AI_PROVIDER_MODE=hybrid
-    depends_on:
-      redis:
-        condition: service_healthy
-    volumes:
-      - ./services/ai-service:/app
     networks:
       - handtoyou-network
 

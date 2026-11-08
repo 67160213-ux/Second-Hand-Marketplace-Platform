@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "handtoyou-detector"
+version = "1.0.0"
+description = "Open-Source Local AI Detection & Intelligence Engine for Second-Hand Marketplaces (Fraud Shield, Duplicate Image Hashing, Fair Price Valuation, and Scam Screening)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "2HandToYou Open Source Community", email = "dev@2handtoyou.org" }
+]
+keywords = [
+    "marketplace",
+    "fraud-detection",
+    "image-hashing",
+    "phash",
+    "dhash",
+    "price-valuation",
+    "second-hand",
+    "scam-screening",
+    "open-source-ai",
+    "local-ai"
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+    "pydantic>=2.0.0",
+    "pillow>=10.0.0",
+    "numpy>=1.24.0",
+]
+
+[project.optional-dependencies]
+server = [
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.28.0",
+    "python-multipart>=0.0.9",
+]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "httpx>=0.27.0",
+]
+
+[project.scripts]
+handtoyou-detector = "handtoyou_detector.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
