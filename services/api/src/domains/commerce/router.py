@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import uuid
 from typing import List, Optional
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -519,6 +520,99 @@ async def verify_order_slip(
             transaction_ref=slip_ref,
             escrow_status="ESCROW_LOCKED",
             message="Payment slip verified successfully. Funds are held in 2HandToYou Escrow Guarantee.",
+        ),
+    )
+
+
+class BankTransferWebhookPayload(BaseModel):
+    event: str  # "PAYMENT_RECEIVED"
+    transaction_id: str
+    order_id: str
+    amount: float
+    sender_bank: Optional[str] = "PROMPTPAY"
+    timestamp: Optional[str] = None
+    signature: Optional[str] = None
+
+
+@router.post(
+    "/orders/webhook/bank-transfer",
+    response_model=ResponseEnvelope[SlipVerificationResponse],
+    summary="Inbound Webhook for Real-Time Thai Bank PromptPay Transfer Push (OpenSlipVerify / Banking Gateway)",
+)
+async def bank_transfer_webhook(
+    payload: BankTransferWebhookPayload,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Automated real-time webhook callback from banking integration or payment gateway.
+    Validates payload, checks anti-replay, and locks escrow funds into PAID state.
+    """
+    now = datetime.now(timezone.utc)
+    order = await db.get(Order, payload.order_id)
+    if not order:
+        raise NotFoundException("Order", payload.order_id)
+
+    expected_amount = float(order.total_amount)
+    if abs(payload.amount - expected_amount) > 0.5:
+        raise ValidationException(
+            f"Webhook transferred amount (฿{payload.amount:,.2f}) does not match order amount (฿{expected_amount:,.2f})."
+        )
+
+    # Anti-replay check across existing payments
+    existing_p_stmt = select(Payment).where(
+        Payment.status == "SUCCESSFUL",
+        Payment.order_id != order.id,
+    )
+    existing_p_res = await db.execute(existing_p_stmt)
+    for other_p in existing_p_res.scalars():
+        if (
+            other_p.payload_response
+            and other_p.payload_response.get("slip_reference") == payload.transaction_id
+        ):
+            raise ConflictException(
+                "Duplicate payment transaction: This transaction reference has already settled another order."
+            )
+
+    if not order.payment:
+        order.payment = Payment(
+            order_id=order.id,
+            provider="PROMPTPAY_WEBHOOK",
+            transaction_reference=payload.transaction_id,
+            amount=expected_amount,
+            currency="THB",
+            status="SUCCESSFUL",
+            paid_at=now,
+        )
+        db.add(order.payment)
+    else:
+        order.payment.status = "SUCCESSFUL"
+        order.payment.paid_at = now
+
+    order.payment.payload_response = {
+        "slip_reference": payload.transaction_id,
+        "bank_name": payload.sender_bank,
+        "transferred_amount": payload.amount,
+        "verified_by": "Real-Time Bank Transfer Push Webhook",
+        "timestamp": payload.timestamp or now.isoformat(),
+    }
+
+    order.status = "PAID"
+    await db.commit()
+    await db.refresh(order)
+
+    return ResponseEnvelope(
+        success=True,
+        data=SlipVerificationResponse(
+            is_valid=True,
+            verified_at=now,
+            order_id=order.id,
+            order_number=order.order_number,
+            transferred_amount=payload.amount,
+            expected_amount=expected_amount,
+            bank_name=payload.sender_bank or "PROMPTPAY",
+            transaction_ref=payload.transaction_id,
+            escrow_status="ESCROW_LOCKED",
+            message="Real-time banking push notification verified. Funds held safely in Escrow.",
         ),
     )
 

@@ -30,8 +30,13 @@ function MessagesContent() {
   const [offerPriceInput, setOfferPriceInput] = useState(initialOffer || "");
   const [scamWarning, setScamWarning] = useState<string | null>(null);
 
+  const [wsState, setWsState] = useState<"connected" | "connecting" | "offline">("connecting");
+
   const socketRef = useRef<WebSocket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const pingIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const retryCountRef = useRef(0);
 
   useEffect(() => {
     const storedUserId =
@@ -96,45 +101,83 @@ function MessagesContent() {
     ];
     setMessages(defaultMessages);
 
-    // WebSocket connection with SEC-02 authenticated token
-    try {
-      const storedToken = typeof window !== "undefined" ? localStorage.getItem("token") : "";
-      const wsUrl = `${WS_URL}/${storedUserId}${storedToken ? `?token=${encodeURIComponent(storedToken)}` : ""}`;
-      const ws = new WebSocket(wsUrl);
-      socketRef.current = ws;
+    // Resilient WebSocket connection with Exponential Backoff & Heartbeat
+    function connectWs() {
+      if (typeof window === "undefined") return;
+      setWsState("connecting");
 
-      ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.type === "NEW_MESSAGE") {
-            setMessages((prev) => [
-              ...prev,
-              {
-                id: `m-${Date.now()}`,
-                sender_id: data.sender_id,
-                content: data.content,
-                is_flagged_scam: data.is_flagged_scam,
-                created_at: new Date().toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                }),
-              },
-            ]);
-            if (data.is_flagged_scam) {
-              setScamWarning(
-                "⚠️ Local AI Scam Alert: Suspicious phrase or bank detail detected. Never transfer funds outside 2HandToYou."
-              );
+      try {
+        const storedToken = localStorage.getItem("token") || "";
+        const wsUrl = `${WS_URL}/${storedUserId}${storedToken ? `?token=${encodeURIComponent(storedToken)}` : ""}`;
+        const ws = new WebSocket(wsUrl);
+        socketRef.current = ws;
+
+        ws.onopen = () => {
+          setWsState("connected");
+          retryCountRef.current = 0;
+
+          // Start Heartbeat Ping every 25 seconds
+          if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
+          pingIntervalRef.current = setInterval(() => {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: "PING" }));
             }
+          }, 25000);
+        };
+
+        ws.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (data.type === "PONG") return; // Heartbeat response
+
+            if (data.type === "NEW_MESSAGE") {
+              setMessages((prev) => [
+                ...prev,
+                {
+                  id: `m-${Date.now()}`,
+                  sender_id: data.sender_id,
+                  content: data.content,
+                  is_flagged_scam: data.is_flagged_scam,
+                  created_at: new Date().toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                },
+              ]);
+              if (data.is_flagged_scam) {
+                setScamWarning(
+                  "⚠️ Local AI Scam Alert: Suspicious phrase or bank detail detected. Never transfer funds outside 2HandToYou."
+                );
+              }
+            }
+          } catch (e) {
+            // ignore
           }
-        } catch (e) {
-          // ignore
-        }
-      };
-    } catch (e) {
-      // WebSocket offline fallback
+        };
+
+        ws.onclose = () => {
+          setWsState("offline");
+          if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
+
+          // Exponential backoff reconnect
+          const backoff = Math.min(1000 * Math.pow(2, retryCountRef.current), 10000);
+          retryCountRef.current += 1;
+          reconnectTimeoutRef.current = setTimeout(connectWs, backoff);
+        };
+
+        ws.onerror = () => {
+          ws.close();
+        };
+      } catch (e) {
+        setWsState("offline");
+      }
     }
 
+    connectWs();
+
     return () => {
+      if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
+      if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
       socketRef.current?.close();
     };
   }, [initialOffer]);
@@ -227,11 +270,25 @@ function MessagesContent() {
       <div className="flex-1 bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm flex flex-col md:flex-row">
         {/* Left: Conversations Sidebar */}
         <div className="w-full md:w-80 border-r border-slate-100 flex flex-col bg-slate-50/50">
-          <div className="p-4 border-b border-slate-100">
+          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
             <h2 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
               <MessageSquare className="w-4 h-4 text-blue-600" />
               <span>Chats & Negotiations</span>
             </h2>
+            <div className="flex items-center gap-1.5 text-[10px] font-bold">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  wsState === "connected"
+                    ? "bg-emerald-500 animate-pulse"
+                    : wsState === "connecting"
+                    ? "bg-amber-400 animate-ping"
+                    : "bg-slate-400"
+                }`}
+              />
+              <span className={wsState === "connected" ? "text-emerald-700" : "text-slate-500"}>
+                {wsState === "connected" ? "Live Connected" : wsState === "connecting" ? "Connecting..." : "Offline Sync"}
+              </span>
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100">

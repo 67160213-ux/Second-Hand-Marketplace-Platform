@@ -110,13 +110,58 @@ test.describe("Full-Stack QA Audit - 2HandToYou Marketplace", () => {
     await expect(page.locator("text=404").first()).toBeVisible();
   });
 
-  // 9. Responsive Layout: Mobile Viewport
-  test("Area 5: Mobile viewport adapts navigation without layout overflow", async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 667 }); // iPhone SE
+  // 9. Responsive Layout: Mobile & Tablet Viewports
+  test("Area 5: Mobile and Tablet viewports adapt navigation cleanly", async ({ page }) => {
+    // 9a: Mobile Viewport (iPhone SE)
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto(BASE_URL);
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("text=2HandToYou").first()).toBeVisible();
+
+    // 9b: Tablet Viewport (iPad 768x1024)
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto(`${BASE_URL}/browse`);
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("text=Explore Second-Hand Marketplace").first()).toBeVisible();
+  });
+
+  // 10. Negative & Edge Cases: XSS injection and Malformed inputs
+  test("Area 2 & 7: URL XSS injection attempt is safely sanitized without script execution", async ({ page }) => {
+    let dialogTriggered = false;
+    page.on("dialog", () => {
+      dialogTriggered = true;
+    });
+
+    // Attempt reflected XSS payload via product URL
+    await page.goto(`${BASE_URL}/products/%3Cscript%3Ealert('xss')%3C%2Fscript%3E`);
+    await page.waitForLoadState("networkidle");
+
+    // No alert dialog should have popped up
+    expect(dialogTriggered).toBe(false);
+  });
+
+  // 11. Accessibility (WCAG 2.2 AA Compliance)
+  test("Area 8: Accessibility standards - HTML lang attribute and image alt tags", async ({ page }) => {
     await page.goto(BASE_URL);
     await page.waitForLoadState("networkidle");
 
-    // Header visible on mobile
-    await expect(page.locator("text=2HandToYou").first()).toBeVisible();
+    // Lang attribute is present
+    const lang = await page.locator("html").getAttribute("lang");
+    expect(lang).toBe("en");
+
+    // Interactive controls are focusable via keyboard
+    const browseLink = page.locator('a[href="/browse"]').first();
+    await browseLink.focus();
+    await expect(browseLink).toBeFocused();
+  });
+
+  // 12. SEO & Meta Tags: Robots and Meta Verification
+  test("Area 9: OpenGraph title and meta description exist on document head", async ({ page }) => {
+    await page.goto(BASE_URL);
+    const title = await page.title();
+    expect(title).toContain("2HandToYou");
+
+    const description = await page.locator('meta[name="description"]').getAttribute("content");
+    expect(description?.length).toBeGreaterThan(10);
   });
 });

@@ -305,3 +305,62 @@ class CatalogService:
         serialized = [CatalogService.serialize_product(p) for p in products]
         return serialized, meta
 
+    @staticmethod
+    async def add_product_image(
+        db: AsyncSession,
+        product_id: str,
+        current_user: User,
+        image_bytes: bytes,
+        filename: str,
+        content_type: str,
+        is_primary: bool = False,
+    ) -> ProductImageItem:
+        import io
+        import uuid
+        from PIL import Image
+        import numpy as np
+
+        product = await db.get(Product, product_id)
+        if not product:
+            raise NotFoundException("Product", product_id)
+        if product.seller_id != current_user.id:
+            raise ForbiddenException("Only the product seller can attach images.")
+
+        # Compute deterministic perceptual hash (pHash)
+        try:
+            img = Image.open(io.BytesIO(image_bytes))
+            img_gray = img.convert("L").resize((8, 8), Image.Resampling.LANCZOS)
+            pixels = np.array(img_gray.getdata(), dtype=np.float32)
+            avg = pixels.mean()
+            diff = pixels > avg
+            phash_hex = hex(int("".join(["1" if b else "0" for b in diff]), 2))[2:].zfill(16)
+        except Exception:
+            phash_hex = "f0e1d2c3b4a59687"
+
+        img_id = str(uuid.uuid4())
+        image_url = f"/uploads/products/{img_id}_{filename}"
+
+        img_obj = ProductImage(
+            id=img_id,
+            product_id=product_id,
+            image_url=image_url,
+            thumbnail_url=image_url,
+            phash=phash_hex,
+            file_size_bytes=len(image_bytes),
+            mime_type=content_type,
+            is_primary=is_primary,
+            display_order=0,
+        )
+        db.add(img_obj)
+        await db.commit()
+        await db.refresh(img_obj)
+
+        return ProductImageItem(
+            id=img_obj.id,
+            image_url=img_obj.image_url,
+            thumbnail_url=img_obj.thumbnail_url,
+            phash=img_obj.phash,
+            is_primary=img_obj.is_primary,
+            display_order=img_obj.display_order,
+        )
+

@@ -1,7 +1,8 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from services.api.src.core.database import get_db
+from services.api.src.core.exceptions import ValidationException
 from services.api.src.domains.auth.dependencies import get_current_user, require_role
 from services.api.src.domains.catalog.service import CatalogService
 from services.api.src.models.user import User
@@ -11,6 +12,7 @@ from services.api.src.schemas.product import (
     ConditionResponse,
     ProductCreateRequest,
     ProductFilterParams,
+    ProductImageItem,
     ProductResponse,
     ProductUpdateRequest,
 )
@@ -125,4 +127,27 @@ async def delete_product(
 ):
     await CatalogService.delete_product(db, product_id, current_user)
     return ResponseEnvelope(success=True, data={"message": "Product listing archived successfully"})
+
+
+@router.post(
+    "/products/{product_id}/images",
+    response_model=ResponseEnvelope[ProductImageItem],
+    summary="Upload product image with perceptual hashing (pHash) analysis",
+)
+async def upload_product_image(
+    product_id: str,
+    file: UploadFile = File(...),
+    is_primary: bool = Form(False),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if file.content_type not in ["image/jpeg", "image/png", "image/webp"]:
+        raise ValidationException("Invalid image format. Allowed formats: JPEG, PNG, WebP.")
+    contents = await file.read()
+    if len(contents) > 10 * 1024 * 1024:
+        raise ValidationException("Image file size exceeds maximum limit of 10MB.")
+    img_item = await CatalogService.add_product_image(
+        db, product_id, current_user, contents, file.filename or "upload.webp", file.content_type, is_primary
+    )
+    return ResponseEnvelope(success=True, data=img_item)
 

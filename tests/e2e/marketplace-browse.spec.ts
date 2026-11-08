@@ -16,6 +16,8 @@ test.describe("Marketplace Browse & Catalog Flow", () => {
     await expect(page.locator("text=All Categories")).toBeVisible();
 
     // Verify Product Listing Grid
+    const firstProduct = page.locator("article, a[href*='/products/']").first();
+    await expect(firstProduct).toBeVisible({ timeout: 10000 });
     const productCards = page.locator("article, a[href*='/products/']");
     const count = await productCards.count();
     expect(count).toBeGreaterThan(0);

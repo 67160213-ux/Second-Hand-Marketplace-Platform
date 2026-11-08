@@ -81,6 +81,14 @@ async def websocket_chat_endpoint(
     try:
         while True:
             data = await websocket.receive_json()
+            # Handle heartbeat ping/pong
+            if data.get("type") == "PING":
+                await websocket.send_json({
+                    "type": "PONG",
+                    "timestamp": datetime.now(timezone.utc).isoformat()
+                })
+                continue
+
             # Echo or broadcast to target user
             target_id = data.get("target_user_id")
             if target_id:
