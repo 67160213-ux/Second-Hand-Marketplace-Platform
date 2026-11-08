@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ShieldCheck, Upload, CheckCircle2, ArrowLeft, AlertCircle } from "lucide-react";
+import { API_URL } from "@/lib/api";
 
 export default function VerificationPage() {
   const [idCardFile, setIdCardFile] = useState<File | null>(null);
@@ -27,7 +28,7 @@ export default function VerificationPage() {
     formData.append("selfie", selfieFile);
 
     try {
-      const res = await fetch("http://localhost:8000/api/v1/users/me/verification", {
+      const res = await fetch(`${API_URL}/users/me/verification`, {
         method: "POST",
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Search, Filter, SlidersHorizontal, ArrowUpDown } from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
+import { API_URL } from "@/lib/api";
 
 export default function BrowsePage() {
   const [products, setProducts] = useState<any[]>([]);
@@ -19,7 +20,7 @@ export default function BrowsePage() {
   useEffect(() => {
     async function loadMeta() {
       try {
-        const res = await fetch("http://localhost:8000/api/v1/categories");
+        const res = await fetch(`${API_URL}/categories`);
         const json = await res.json();
         if (json.success) setCategories(json.data);
       } catch (e) {
@@ -48,7 +49,7 @@ export default function BrowsePage() {
         if (maxPrice) params.set("max_price", maxPrice);
         if (sortBy) params.set("sort", sortBy);
 
-        const res = await fetch(`http://localhost:8000/api/v1/products?${params.toString()}`);
+        const res = await fetch(`${API_URL}/products?${params.toString()}`);
         if (res.ok) {
           const json = await res.json();
           if (json.success) {

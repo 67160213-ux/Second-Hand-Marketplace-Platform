@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShoppingCart, Trash2, ArrowRight, ShieldCheck, ShoppingBag } from "lucide-react";
+import { API_URL } from "@/lib/api";
 
 export default function CartPage() {
   const router = useRouter();
@@ -31,7 +32,7 @@ export default function CartPage() {
       }
 
       try {
-        const res = await fetch("http://localhost:8000/api/v1/cart", {
+        const res = await fetch(`${API_URL}/cart`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         const json = await res.json();
@@ -53,7 +54,7 @@ export default function CartPage() {
     const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
     if (token) {
       try {
-        await fetch(`http://localhost:8000/api/v1/cart/items/${itemId}`, {
+        await fetch(`${API_URL}/cart/items/${itemId}`, {
           method: "DELETE",
           headers: { Authorization: `Bearer ${token}` },
         });

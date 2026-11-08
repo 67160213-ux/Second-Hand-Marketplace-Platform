@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Sparkles, DollarSign, FileText, Check, ArrowRight, ShieldAlert } from "lucide-react";
+import { API_URL } from "@/lib/api";
 
 export default function SellPage() {
   const [brand, setBrand] = useState("");
@@ -20,7 +21,7 @@ export default function SellPage() {
     setIsAiLoading(true);
     try {
       const orig = originalPrice ? parseFloat(originalPrice) : 10000;
-      const res = await fetch("http://localhost:8000/api/v1/ai/estimate-price", {
+      const res = await fetch(`${API_URL}/ai/estimate-price`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -46,7 +47,7 @@ export default function SellPage() {
   const handleAiDescription = async () => {
     setIsAiLoading(true);
     try {
-      const res = await fetch("http://localhost:8000/api/v1/ai/describe", {
+      const res = await fetch(`${API_URL}/ai/describe`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ShieldAlert,
   Users,
@@ -16,7 +17,29 @@ import {
 } from "lucide-react";
 
 export default function AdminDashboardPage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<"AI_QUEUE" | "REPORTS" | "KYC">("AI_QUEUE");
+  const [authStatus, setAuthStatus] = useState<"LOADING" | "AUTHORIZED" | "UNAUTHORIZED">("LOADING");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const token = localStorage.getItem("token");
+      const rolesStr = localStorage.getItem("user_roles");
+      let roles: string[] = [];
+      try {
+        roles = rolesStr ? JSON.parse(rolesStr) : [];
+      } catch (e) {
+        roles = [];
+      }
+
+      const isPrivileged = roles.includes("ADMIN") || roles.includes("MODERATOR");
+      if (!token || !isPrivileged) {
+        setAuthStatus("UNAUTHORIZED");
+      } else {
+        setAuthStatus("AUTHORIZED");
+      }
+    }
+  }, []);
 
   const [flaggedItems, setFlaggedItems] = useState([
     {
@@ -83,6 +106,36 @@ export default function AdminDashboardPage() {
       prev.map((k) => (k.id === kycId ? { ...k, status: action } : k))
     );
   };
+
+  if (authStatus === "UNAUTHORIZED") {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center px-4">
+        <div className="max-w-md w-full bg-white border border-rose-200 rounded-3xl p-8 shadow-xl text-center space-y-4">
+          <div className="w-16 h-16 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Access Restricted</h2>
+          <p className="text-sm text-slate-500">
+            This operational dashboard is restricted to verified <strong>Administrators</strong> and <strong>Moderators</strong> only.
+          </p>
+          <div className="pt-2 flex flex-col gap-2">
+            <Link
+              href="/login"
+              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-md transition"
+            >
+              Sign In with Admin Account
+            </Link>
+            <Link
+              href="/browse"
+              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition"
+            >
+              Return to Marketplace
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">

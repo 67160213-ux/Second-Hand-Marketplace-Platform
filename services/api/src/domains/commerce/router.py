@@ -4,8 +4,9 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from services.api.src.core.database import get_db
-from services.api.src.core.exceptions import ConflictException, NotFoundException
+from services.api.src.core.exceptions import ConflictException, ForbiddenException, NotFoundException
 from services.api.src.domains.auth.dependencies import get_current_user
+from services.api.src.models.chat import Offer
 from services.api.src.models.commerce import (
     Cart,
     CartItem,
@@ -278,7 +279,23 @@ async def create_order(
     if product.seller_id == current_user.id:
         raise ConflictException("You cannot buy your own product listing.")
 
-    price = data.offered_price if data.offered_price else float(product.price)
+    if data.offered_price is not None:
+        # Security SEC-01: Verify that an approved accepted offer exists for this buyer and price
+        offer_stmt = select(Offer).where(
+            Offer.product_id == product.id,
+            Offer.buyer_id == current_user.id,
+            Offer.status == "ACCEPTED",
+            Offer.offered_price == data.offered_price,
+        )
+        offer_res = await db.execute(offer_stmt)
+        valid_offer = offer_res.scalar_one_or_none()
+        if not valid_offer:
+            raise ForbiddenException(
+                "You cannot purchase at an unapproved offered price. Must have an accepted offer from seller."
+            )
+        price = float(data.offered_price)
+    else:
+        price = float(product.price)
     shipping_fee = 50.0  # Standard flat domestic shipping
     total = price + shipping_fee
 

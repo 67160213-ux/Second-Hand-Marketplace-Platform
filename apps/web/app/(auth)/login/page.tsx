@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail, Sparkles, ArrowRight, AlertCircle, CheckCircle } from "lucide-react";
+import { API_URL } from "@/lib/api";
+import { setAuthSession } from "@/lib/auth";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -18,7 +20,7 @@ export default function LoginPage() {
     setErrorMsg("");
 
     try {
-      const res = await fetch("http://localhost:8000/api/v1/auth/login", {
+      const res = await fetch(`${API_URL}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
@@ -26,11 +28,12 @@ export default function LoginPage() {
 
       const json = await res.json();
       if (res.ok && json.success) {
-        if (typeof window !== "undefined") {
-          localStorage.setItem("token", json.data.access_token);
-          localStorage.setItem("user_roles", JSON.stringify(json.data.roles));
-          localStorage.setItem("user_id", json.data.user_id);
-        }
+        setAuthSession({
+          accessToken: json.data.access_token,
+          refreshToken: json.data.refresh_token,
+          userId: json.data.user_id,
+          roles: json.data.roles,
+        });
         router.push("/browse");
       } else {
         setErrorMsg(json.error?.message || "Invalid email or password.");

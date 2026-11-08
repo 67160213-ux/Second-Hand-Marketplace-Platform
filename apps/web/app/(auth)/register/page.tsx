@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail, User, MapPin, ShieldCheck, ArrowRight, AlertCircle } from "lucide-react";
+import { API_URL } from "@/lib/api";
+import { setAuthSession } from "@/lib/auth";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -27,7 +29,7 @@ export default function RegisterPage() {
     setErrorMsg("");
 
     try {
-      const res = await fetch("http://localhost:8000/api/v1/auth/register", {
+      const res = await fetch(`${API_URL}/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -42,11 +44,12 @@ export default function RegisterPage() {
 
       const json = await res.json();
       if (res.ok && json.success) {
-        if (typeof window !== "undefined") {
-          localStorage.setItem("token", json.data.access_token);
-          localStorage.setItem("user_roles", JSON.stringify(json.data.roles));
-          localStorage.setItem("user_id", json.data.user_id);
-        }
+        setAuthSession({
+          accessToken: json.data.access_token,
+          refreshToken: json.data.refresh_token,
+          userId: json.data.user_id,
+          roles: json.data.roles,
+        });
         router.push("/browse");
       } else {
         setErrorMsg(json.error?.message || "Registration failed. Please check inputs.");

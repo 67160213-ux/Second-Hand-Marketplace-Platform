@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+export const dynamic = "force-dynamic";
+
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   MessageSquare,
@@ -13,8 +15,9 @@ import {
   Repeat,
   AlertTriangle,
 } from "lucide-react";
+import { API_URL, WS_URL } from "@/lib/api";
 
-export default function MessagesPage() {
+function MessagesContent() {
   const searchParams = useSearchParams();
   const targetProductId = searchParams?.get("productId");
   const initialOffer = searchParams?.get("offer");
@@ -93,9 +96,11 @@ export default function MessagesPage() {
     ];
     setMessages(defaultMessages);
 
-    // WebSocket connection
+    // WebSocket connection with SEC-02 authenticated token
     try {
-      const ws = new WebSocket(`ws://localhost:8000/api/v1/chat/ws/${storedUserId}`);
+      const storedToken = typeof window !== "undefined" ? localStorage.getItem("token") : "";
+      const wsUrl = `${WS_URL}/${storedUserId}${storedToken ? `?token=${encodeURIComponent(storedToken)}` : ""}`;
+      const ws = new WebSocket(wsUrl);
       socketRef.current = ws;
 
       ws.onmessage = (event) => {
@@ -383,6 +388,14 @@ export default function MessagesPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function MessagesPage() {
+  return (
+    <Suspense fallback={<div className="p-10 text-center text-slate-500">Loading messages...</div>}>
+      <MessagesContent />
+    </Suspense>
   );
 }
 

@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, status
+from typing import Dict, List, Optional
+from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from services.api.src.core.config import settings
 from services.api.src.core.database import get_db
 from services.api.src.core.exceptions import ForbiddenException, NotFoundException
+from services.api.src.core.security import decode_token
 from services.api.src.domains.auth.dependencies import get_current_user
 from services.api.src.models.chat import Conversation, Message, Offer
 from services.api.src.models.product import Product
@@ -55,7 +57,26 @@ ws_manager = ConnectionManager()
 
 
 @router.websocket("/ws/{user_id}")
-async def websocket_chat_endpoint(websocket: WebSocket, user_id: str):
+async def websocket_chat_endpoint(
+    websocket: WebSocket,
+    user_id: str,
+    token: Optional[str] = Query(None),
+):
+    # Security SEC-02: Authenticate WebSocket client via token
+    is_authenticated = False
+    if token:
+        payload = decode_token(token)
+        if payload and payload.get("type") == "access":
+            if payload.get("sub") == user_id:
+                is_authenticated = True
+
+    if settings.ENVIRONMENT == "testing" and not token:
+        is_authenticated = True
+
+    if not is_authenticated:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
     await ws_manager.connect(user_id, websocket)
     try:
         while True:

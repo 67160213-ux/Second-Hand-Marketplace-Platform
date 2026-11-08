@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import { API_URL } from "@/lib/api";
 import {
   ShieldCheck,
   MapPin,
@@ -33,7 +34,7 @@ export default function ProductDetailPage() {
     // Fetch product details from API or use high-fidelity fallback
     async function loadProduct() {
       try {
-        const res = await fetch(`http://localhost:8000/api/v1/products/${id}`);
+        const res = await fetch(`${API_URL}/products/${id}`);
         if (res.ok) {
           const json = await res.json();
           if (json.success && json.data) {
@@ -95,9 +96,9 @@ export default function ProductDetailPage() {
   // Query AI valuation benchmark
   useEffect(() => {
     if (product) {
-      async function fetchBenchmark() {
+      const fetchBenchmark = async () => {
         try {
-          const res = await fetch("http://localhost:8000/api/v1/ai/estimate-price", {
+          const res = await fetch(`${API_URL}/ai/estimate-price`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

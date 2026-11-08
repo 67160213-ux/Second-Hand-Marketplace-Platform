@@ -91,3 +91,58 @@ async def test_wishlist_cart_and_checkout_pipeline(client: AsyncClient):
     prod_check = await client.get(f"/api/v1/products/{prod_id}")
     assert prod_check.json()["data"]["status"] == "RESERVED"
 
+
+@pytest.mark.asyncio
+async def test_order_rejects_unapproved_offered_price_tampering(client: AsyncClient):
+    """Security Test SEC-01: Verify that buyer cannot submit arbitrary offered_price without accepted offer."""
+    # Register seller & buyer
+    seller_res = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "seller.tamper@example.com", "password": "Password123!", "display_name": "Seller", "pdpa_consent": True},
+    )
+    seller_token = seller_res.json()["data"]["access_token"]
+    seller_headers = {"Authorization": f"Bearer {seller_token}"}
+
+    buyer_res = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "buyer.tamper@example.com", "password": "Password123!", "display_name": "Buyer", "pdpa_consent": True},
+    )
+    buyer_token = buyer_res.json()["data"]["access_token"]
+    buyer_headers = {"Authorization": f"Bearer {buyer_token}"}
+
+    cat_id = (await client.get("/api/v1/categories")).json()["data"][0]["id"]
+    cond_id = (await client.get("/api/v1/conditions")).json()["data"][0]["id"]
+
+    prod_res = await client.post(
+        "/api/v1/products",
+        json={
+            "title": "Luxury Watch",
+            "description": "Mint condition",
+            "price": 50000.0,
+            "category_id": cat_id,
+            "condition_id": cond_id,
+            "location_province": "Bangkok",
+            "location_district": "Pathum Wan",
+        },
+        headers=seller_headers,
+    )
+    prod_id = prod_res.json()["data"]["id"]
+
+    # Malicious buyer attempts to checkout with offered_price: 1.0 (tampering)
+    malicious_order_payload = {
+        "product_id": prod_id,
+        "offered_price": 1.0,
+        "payment_provider": "MOCK_SANDBOX",
+        "shipping_address": {
+            "recipient_name": "Hacker",
+            "phone_number": "0812345678",
+            "street_address": "Nowhere",
+            "district": "Unknown",
+            "province": "Bangkok",
+            "postal_code": "10000",
+        },
+    }
+    order_res = await client.post("/api/v1/orders", json=malicious_order_payload, headers=buyer_headers)
+    assert order_res.status_code == 403
+    assert "unapproved offered price" in order_res.json()["error"]["message"]
+

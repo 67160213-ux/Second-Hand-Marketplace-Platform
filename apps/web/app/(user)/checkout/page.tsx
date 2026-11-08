@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+export const dynamic = "force-dynamic";
+
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import { API_URL } from "@/lib/api";
 import {
   ShieldCheck,
   CheckCircle2,
@@ -14,7 +17,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
-export default function CheckoutPage() {
+function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const productId = searchParams?.get("productId") || "demo-product";
@@ -53,7 +56,7 @@ export default function CheckoutPage() {
     };
 
     try {
-      const res = await fetch("http://localhost:8000/api/v1/orders", {
+      const res = await fetch(`${API_URL}/orders`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -346,6 +349,14 @@ export default function CheckoutPage() {
         </div>
       </form>
     </div>
+  );
+}
+
+export default function CheckoutPage() {
+  return (
+    <Suspense fallback={<div className="p-10 text-center text-slate-500">Loading checkout details...</div>}>
+      <CheckoutContent />
+    </Suspense>
   );
 }
 
