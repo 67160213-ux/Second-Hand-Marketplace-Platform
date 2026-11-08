@@ -1,17 +1,27 @@
-from datetime import datetime, timezone
+import os
+import uuid
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
+import jwt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from services.api.src.core.config import settings
-from services.api.src.core.exceptions import ConflictException, UnauthorizedException, ValidationException
+from services.api.src.core.exceptions import (
+    ConflictException,
+    NotFoundException,
+    UnauthorizedException,
+    ValidationException,
+)
 from services.api.src.core.security import (
     create_access_token,
     create_refresh_token,
+    decode_token,
     hash_password,
     verify_password,
 )
 from services.api.src.models.commerce import Cart, Wishlist
-from services.api.src.models.user import User, UserProfile, UserRole
+from services.api.src.models.product import Product
+from services.api.src.models.user import SellerVerification, User, UserProfile, UserRole
 from services.api.src.schemas.auth import (
     TokenResponse,
     UserProfileResponse,
@@ -21,7 +31,7 @@ from services.api.src.schemas.auth import (
 
 
 class AuthService:
-    """Authentication and identity lifecycle management."""
+    """Authentication, identity, verification, and PDPA lifecycle service."""
 
     @staticmethod
     async def register(
@@ -30,7 +40,6 @@ class AuthService:
         if not data.pdpa_consent:
             raise ValidationException("PDPA consent is required to register an account.")
 
-        # Check existing email
         existing = await db.execute(select(User).where(User.email == data.email.lower()))
         if existing.scalar_one_or_none():
             raise ConflictException("An account with this email address already exists.")
@@ -38,7 +47,6 @@ class AuthService:
         hashed = hash_password(data.password)
         now = datetime.now(timezone.utc)
 
-        # Create user
         new_user = User(
             email=data.email.lower(),
             password_hash=hashed,
@@ -51,12 +59,10 @@ class AuthService:
         db.add(new_user)
         await db.flush()
 
-        # Assign default dual roles (BUYER and SELLER)
         buyer_role = UserRole(user_id=new_user.id, role_name="BUYER")
         seller_role = UserRole(user_id=new_user.id, role_name="SELLER")
         db.add_all([buyer_role, seller_role])
 
-        # Create user profile
         profile = UserProfile(
             user_id=new_user.id,
             display_name=data.display_name,
@@ -65,7 +71,6 @@ class AuthService:
         )
         db.add(profile)
 
-        # Initialize user's wishlist and cart
         wishlist = Wishlist(user_id=new_user.id)
         cart = Cart(user_id=new_user.id)
         db.add_all([wishlist, cart])
@@ -98,7 +103,6 @@ class AuthService:
         if user.status == "DEACTIVATED":
             raise UnauthorizedException("Account is deactivated.")
 
-        # Update last login timestamp
         user.last_login_at = datetime.now(timezone.utc)
         await db.commit()
         await db.refresh(user)
@@ -160,3 +164,130 @@ class AuthService:
         await db.refresh(user)
         return AuthService.serialize_profile(user)
 
+    @staticmethod
+    def create_email_verification_token(user_id: str) -> str:
+        """Create a signed short-lived email verification token (24 hours)."""
+        expire = datetime.now(timezone.utc) + timedelta(hours=24)
+        payload = {"sub": user_id, "type": "email_verify", "exp": expire}
+        return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+    @staticmethod
+    async def verify_email_token(db: AsyncSession, token: str) -> User:
+        """Validate email token and set user.is_email_verified = True."""
+        try:
+            payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            if payload.get("type") != "email_verify":
+                raise ValidationException("Invalid token type for email verification.")
+            user_id = payload.get("sub")
+        except jwt.PyJWTError:
+            raise ValidationException("Email verification token is invalid or has expired.")
+
+        user = await db.get(User, user_id)
+        if not user:
+            raise NotFoundException("User", user_id)
+
+        user.is_email_verified = True
+        await db.commit()
+        await db.refresh(user)
+        return user
+
+    @staticmethod
+    def create_password_reset_token(user_id: str) -> str:
+        """Create a signed password reset token (1 hour expiration)."""
+        expire = datetime.now(timezone.utc) + timedelta(hours=1)
+        payload = {"sub": user_id, "type": "password_reset", "exp": expire}
+        return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+    @staticmethod
+    async def confirm_password_reset(db: AsyncSession, token: str, new_password: str) -> User:
+        """Validate reset token and update password hash."""
+        try:
+            payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            if payload.get("type") != "password_reset":
+                raise ValidationException("Invalid token type for password reset.")
+            user_id = payload.get("sub")
+        except jwt.PyJWTError:
+            raise ValidationException("Password reset token is invalid or has expired.")
+
+        user = await db.get(User, user_id)
+        if not user:
+            raise NotFoundException("User", user_id)
+
+        user.password_hash = hash_password(new_password)
+        await db.commit()
+        await db.refresh(user)
+        return user
+
+    @staticmethod
+    async def submit_seller_verification(
+        db: AsyncSession,
+        user: User,
+        id_card_url: str,
+        selfie_url: str,
+    ) -> SellerVerification:
+        """Submit KYC documents for moderator review."""
+        res = await db.execute(
+            select(SellerVerification).where(SellerVerification.user_id == user.id)
+        )
+        existing = res.scalar_one_or_none()
+
+        if existing:
+            existing.id_card_encrypted_url = id_card_url
+            existing.selfie_encrypted_url = selfie_url
+            existing.verification_status = "SUBMITTED"
+            existing.rejection_reason = None
+            verification = existing
+        else:
+            verification = SellerVerification(
+                user_id=user.id,
+                id_card_encrypted_url=id_card_url,
+                selfie_encrypted_url=selfie_url,
+                verification_status="SUBMITTED",
+            )
+            db.add(verification)
+
+        await db.commit()
+        await db.refresh(verification)
+        return verification
+
+    @staticmethod
+    async def deactivate_account(db: AsyncSession, user: User) -> None:
+        """Deactivate account and archive all active listings."""
+        user.status = "DEACTIVATED"
+
+        # Mark all active listings as ARCHIVED
+        prod_res = await db.execute(
+            select(Product).where(Product.seller_id == user.id, Product.status == "ACTIVE")
+        )
+        active_products = prod_res.scalars().all()
+        for prod in active_products:
+            prod.status = "ARCHIVED"
+
+        await db.commit()
+
+    @staticmethod
+    async def delete_account_pdpa(db: AsyncSession, user: User) -> None:
+        """PDPA Right to Erasure / De-identification."""
+        user.status = "DEACTIVATED"
+        # Pseudonymize email to allow reuse while preserving FK integrity for accounting
+        anon_id = uuid.uuid4().hex[:8]
+        user.email = f"deleted_{anon_id}@anonymized.invalid"
+        user.phone = None
+        user.password_hash = "DELETED"
+
+        # Wipe personal profile data
+        if user.profile:
+            user.profile.display_name = "Deleted User"
+            user.profile.full_name = None
+            user.profile.avatar_url = None
+            user.profile.bio = None
+
+        # Wipe sensitive KYC records if any
+        verif_res = await db.execute(
+            select(SellerVerification).where(SellerVerification.user_id == user.id)
+        )
+        verif = verif_res.scalar_one_or_none()
+        if verif:
+            await db.delete(verif)
+
+        await db.commit()

@@ -51,3 +51,27 @@ class UserProfileUpdateRequest(BaseModel):
     province: Optional[str] = Field(None, max_length=64)
     district: Optional[str] = Field(None, max_length=64)
 
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    token: str
+    new_password: str = Field(..., min_length=8)
+
+
+class EmailVerificationRequest(BaseModel):
+    token: str
+
+
+class SellerVerificationResponse(BaseModel):
+    id: str
+    user_id: str
+    verification_status: str
+    rejection_reason: Optional[str] = None
+    created_at: datetime
+
+
+class AdminUserRoleUpdateRequest(BaseModel):
+    roles: List[str] = Field(..., description="List of role names, e.g. ['BUYER', 'SELLER', 'MODERATOR']")

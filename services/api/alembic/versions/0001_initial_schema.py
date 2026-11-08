@@ -428,3 +428,4 @@ def downgrade() -> None:
     op.drop_table('user_profiles')
     op.drop_table('user_roles')
     op.drop_table('users')
+
