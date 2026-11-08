@@ -1,0 +1,15 @@
+node_modules
+apps/web/node_modules
+.next
+apps/web/.next
+.git
+.venv
+venv
+__pycache__
+*.pyc
+*.pyo
+playwright-report
+test-results
+data
+postgres_data
+redis_data

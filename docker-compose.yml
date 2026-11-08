@@ -21,8 +21,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    volumes:
-      - ./services/api:/app
     networks:
       - handtoyou-network
 
@@ -59,10 +57,6 @@ services:
       - NEXT_PUBLIC_DEFAULT_CURRENCY=THB
     depends_on:
       - api
-    volumes:
-      - ./apps/web:/app/apps/web
-      - /app/apps/web/node_modules
-      - /app/apps/web/.next
     networks:
       - handtoyou-network
 
