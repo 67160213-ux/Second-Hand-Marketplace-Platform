@@ -25,3 +25,4 @@ def test_auto_catalog_audio_extraction():
     assert "WH-1000XM4" in res.predicted_model.upper()
     assert res.predicted_category == "Audio & Hi-Fi"
     assert "Black" in res.extracted_specs.get("color", "")
+

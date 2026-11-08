@@ -68,3 +68,4 @@ def test_detects_handwritten_verification_card():
     assert res.has_verification_tag is True
     assert res.badge == "VERIFIED_REAL_PHOTO"
     assert res.is_authentic_real_photo is True
+

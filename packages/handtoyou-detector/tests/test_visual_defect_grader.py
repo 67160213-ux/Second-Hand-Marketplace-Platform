@@ -47,3 +47,4 @@ def test_scratched_image_graded_with_penalties():
     assert res.grade in [ConditionGrade.GRADE_B, ConditionGrade.GRADE_C, ConditionGrade.GRADE_D]
     assert res.defect_count > 0
     assert res.suggested_condition_discount_pct > 0.0
+

@@ -103,3 +103,4 @@ print(f"Evidence Match Score:  {dispute_res.evidence_match_score * 100:.1f}%")
 print(f"Flaw Introduced in Transit: {dispute_res.defect_newly_introduced_in_transit}")
 print(f"Recommendation:        {dispute_res.recommendation.value}")
 print(f"Moderator Report:      {dispute_res.rationale_th}")
+

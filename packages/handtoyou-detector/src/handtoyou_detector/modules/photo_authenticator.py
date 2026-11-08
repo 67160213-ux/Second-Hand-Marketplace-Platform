@@ -131,3 +131,4 @@ class PhotoAuthenticator:
             badge=badge,
             details=details,
         )
+

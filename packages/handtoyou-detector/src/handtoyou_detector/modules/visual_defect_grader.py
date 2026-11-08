@@ -111,3 +111,4 @@ class VisualDefectGrader:
             defect_summary_th=summary_th,
             technical_metrics=metrics,
         )
+
