@@ -8,8 +8,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY services/api/requirements.txt requirements.txt
 RUN pip install --no-cache-dir --user -r requirements.txt
+
+# Install local open-source AI package
+COPY packages/handtoyou-detector /build/packages/handtoyou-detector
+RUN pip install --no-cache-dir --user /build/packages/handtoyou-detector
 
 # Final Production Stage
 FROM python:3.12-slim AS runner
@@ -29,9 +33,9 @@ ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1
 
 # Copy application source code
-COPY src/ /app/services/api/src/
-COPY alembic/ /app/services/api/alembic/
-COPY alembic.ini /app/services/api/alembic.ini
+COPY services/api/src/ /app/services/api/src/
+COPY services/api/alembic/ /app/services/api/alembic/
+COPY services/api/alembic.ini /app/services/api/alembic.ini
 
 EXPOSE 8000
 

@@ -31,90 +31,101 @@ async def seed_database():
             print("Database already seeded. Skipping.")
             return
 
-        print("Seeding foundational taxonomy (Conditions & Categories)...")
+        print("Checking foundational taxonomy (Conditions & Categories)...")
         now = datetime.now(timezone.utc)
 
         # 1. Product Conditions
-        conditions = [
-            ProductCondition(
-                code="NEW",
-                name_en="Brand New",
-                name_th="ของใหม่ มือหนึ่ง",
-                description_en="Unused, unopened item in original retail packaging with all accessories.",
-                description_th="สินค้าใหม่ ไม่ผ่านการใช้งาน บรรจุภัณฑ์เดิมครบถ้วน",
-            ),
-            ProductCondition(
-                code="LIKE_NEW",
-                name_en="Like New (Mint)",
-                name_th="สภาพเหมือนใหม่",
-                description_en="Barely used, zero scratches or cosmetic blemishes, perfect working order.",
-                description_th="ใช้งานน้อยมาก ไม่มีรอยขีดข่วน ทำงานสมบูรณ์ 100%",
-            ),
-            ProductCondition(
-                code="GOOD",
-                name_en="Good Condition",
-                name_th="สภาพดี",
-                description_en="Light cosmetic wear consistent with normal careful usage. Fully functional.",
-                description_th="มีร่องรอยการใช้งานตามปกติเล็กน้อย ทำงานได้ครบทุกฟังก์ชัน",
-            ),
-            ProductCondition(
-                code="FAIR",
-                name_en="Fair Condition",
-                name_th="สภาพพอใช้",
-                description_en="Noticeable wear, scratches or battery degradation, but functions as intended.",
-                description_th="มีรอยเห็นชัด หรือแบตเตอรี่เสื่อมตามกาลเวลา แต่ยังใช้งานได้",
-            ),
-            ProductCondition(
-                code="POOR",
-                name_en="For Parts / Repair",
-                name_th="ต้องซ่อม / สำหรับทำอะไหล่",
-                description_en="Significant defects or non-operational. Sold as-is for parts or refurbishment.",
-                description_th="เครื่องมีตำหนิหนัก หรือเปิดไม่ติด เหมาะสำหรับเป็นอะไหล่หรือช่างซ่อม",
-            ),
-        ]
-        session.add_all(conditions)
-        await session.flush()
+        existing_conds = (await session.execute(select(ProductCondition))).scalars().all()
+        if not existing_conds:
+            conditions = [
+                ProductCondition(
+                    code="NEW",
+                    name_en="Brand New",
+                    name_th="ของใหม่ มือหนึ่ง",
+                    description_en="Unused, unopened item in original retail packaging with all accessories.",
+                    description_th="สินค้าใหม่ ไม่ผ่านการใช้งาน บรรจุภัณฑ์เดิมครบถ้วน",
+                ),
+                ProductCondition(
+                    code="LIKE_NEW",
+                    name_en="Like New (Mint)",
+                    name_th="สภาพเหมือนใหม่",
+                    description_en="Barely used, zero scratches or cosmetic blemishes, perfect working order.",
+                    description_th="ใช้งานน้อยมาก ไม่มีรอยขีดข่วน ทำงานสมบูรณ์ 100%",
+                ),
+                ProductCondition(
+                    code="GOOD",
+                    name_en="Good Condition",
+                    name_th="สภาพดี",
+                    description_en="Light cosmetic wear consistent with normal careful usage. Fully functional.",
+                    description_th="มีร่องรอยการใช้งานตามปกติเล็กน้อย ทำงานได้ครบทุกฟังก์ชัน",
+                ),
+                ProductCondition(
+                    code="FAIR",
+                    name_en="Fair Condition",
+                    name_th="สภาพพอใช้",
+                    description_en="Noticeable wear, scratches or battery degradation, but functions as intended.",
+                    description_th="มีรอยเห็นชัด หรือแบตเตอรี่เสื่อมตามกาลเวลา แต่ยังใช้งานได้",
+                ),
+                ProductCondition(
+                    code="POOR",
+                    name_en="For Parts / Repair",
+                    name_th="ต้องซ่อม / สำหรับทำอะไหล่",
+                    description_en="Significant defects or non-operational. Sold as-is for parts or refurbishment.",
+                    description_th="เครื่องมีตำหนิหนัก หรือเปิดไม่ติด เหมาะสำหรับเป็นอะไหล่หรือช่างซ่อม",
+                ),
+            ]
+            session.add_all(conditions)
+            await session.flush()
+        else:
+            conditions = list(existing_conds)
 
         # 2. Categories
-        categories = [
-            Category(
-                name_en="Electronics & Gadgets",
-                name_th="อิเล็กทรอนิกส์และอุปกรณ์ไอที",
-                slug="electronics",
-                icon_url="https://images.unsplash.com/photo-1519389950473-47ba0277781c",
-                display_order=1,
-            ),
-            Category(
-                name_en="Mobile Phones & Tablets",
-                name_th="โทรศัพท์มือถือและแท็บเล็ต",
-                slug="mobile-phones",
-                icon_url="https://images.unsplash.com/photo-1511707171634-5f897ff025a0",
-                display_order=2,
-            ),
-            Category(
-                name_en="Computers & Laptops",
-                name_th="คอมพิวเตอร์และโน้ตบุ๊ก",
-                slug="computers",
-                icon_url="https://images.unsplash.com/photo-1496181133206-80ce9b88a853",
-                display_order=3,
-            ),
-            Category(
-                name_en="Cameras & Photography",
-                name_th="กล้องและอุปกรณ์ถ่ายภาพ",
-                slug="cameras",
-                icon_url="https://images.unsplash.com/photo-1516035069371-29a1b244cc32",
-                display_order=4,
-            ),
-            Category(
-                name_en="Audio & Musical Instruments",
-                name_th="เครื่องเสียงและเครื่องดนตรี",
-                slug="audio-musical",
-                icon_url="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4",
-                display_order=5,
-            ),
-        ]
-        session.add_all(categories)
-        await session.flush()
+        existing_cats = (await session.execute(select(Category))).scalars().all()
+        if not existing_cats:
+            categories = [
+                Category(
+                    name_en="Electronics & Gadgets",
+                    name_th="อิเล็กทรอนิกส์และอุปกรณ์ไอที",
+                    slug="electronics",
+                    icon_url="https://images.unsplash.com/photo-1519389950473-47ba0277781c",
+                    display_order=1,
+                ),
+                Category(
+                    name_en="Mobile Phones & Tablets",
+                    name_th="โทรศัพท์มือถือและแท็บเล็ต",
+                    slug="mobile-phones",
+                    icon_url="https://images.unsplash.com/photo-1511707171634-5f897ff025a0",
+                    display_order=2,
+                ),
+                Category(
+                    name_en="Computers & Laptops",
+                    name_th="คอมพิวเตอร์และโน้ตบุ๊ก",
+                    slug="computers",
+                    icon_url="https://images.unsplash.com/photo-1496181133206-80ce9b88a853",
+                    display_order=3,
+                ),
+                Category(
+                    name_en="Cameras & Photography",
+                    name_th="กล้องและอุปกรณ์ถ่ายภาพ",
+                    slug="cameras",
+                    icon_url="https://images.unsplash.com/photo-1516035069371-29a1b244cc32",
+                    display_order=4,
+                ),
+                Category(
+                    name_en="Audio & Musical Instruments",
+                    name_th="เครื่องเสียงและเครื่องดนตรี",
+                    slug="audio-musical",
+                    icon_url="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4",
+                    display_order=5,
+                ),
+            ]
+            session.add_all(categories)
+            await session.flush()
+        else:
+            categories = list(existing_cats)
+
+        cond_map = {c.code: c for c in conditions}
+        cat_map = {c.slug: c for c in categories}
 
         print("Seeding role-based user accounts...")
         # 3. Users: Admin, Moderator, Seller, Buyer
@@ -222,10 +233,10 @@ async def seed_database():
 
         print("Seeding sample product listings with perceptual image hashes...")
         # 4. Products
-        cat_mobile = categories[1]
-        cat_audio = categories[4]
-        cond_likenew = conditions[1]
-        cond_new = conditions[0]
+        cat_mobile = cat_map.get("mobile-phones", categories[1] if len(categories) > 1 else categories[0])
+        cat_audio = cat_map.get("audio-musical", cat_map.get("electronics", categories[0]))
+        cond_likenew = cond_map.get("LIKE_NEW", conditions[1] if len(conditions) > 1 else conditions[0])
+        cond_new = cond_map.get("NEW", conditions[0])
 
         # Product 1: iPhone
         p1 = Product(
