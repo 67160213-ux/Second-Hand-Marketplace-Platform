@@ -1,0 +1,371 @@
+import uuid
+from typing import List
+from fastapi import APIRouter, Depends, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from services.api.src.core.database import get_db
+from services.api.src.core.exceptions import ConflictException, NotFoundException
+from services.api.src.domains.auth.dependencies import get_current_user
+from services.api.src.models.commerce import (
+    Cart,
+    CartItem,
+    Order,
+    OrderItem,
+    Payment,
+    Shipment,
+    Wishlist,
+    WishlistItem,
+)
+from services.api.src.models.product import Product
+from services.api.src.models.user import User
+from services.api.src.schemas.commerce import (
+    CartItemAddRequest,
+    CartItemResponse,
+    CartResponse,
+    OrderCreateRequest,
+    OrderItemResponse,
+    OrderResponse,
+    PaymentResponse,
+    WishlistItemResponse,
+)
+from services.api.src.schemas.common import ResponseEnvelope
+
+router = APIRouter(tags=["Commerce & Orders"])
+
+
+# -------------------------------------------------------------
+# Wishlist Endpoints
+# -------------------------------------------------------------
+@router.get(
+    "/wishlist",
+    response_model=ResponseEnvelope[List[WishlistItemResponse]],
+    summary="Get authenticated user's wishlist",
+)
+async def get_wishlist(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = (
+        select(WishlistItem, Product)
+        .join(Product, WishlistItem.product_id == Product.id)
+        .join(Wishlist, WishlistItem.wishlist_id == Wishlist.id)
+        .where(Wishlist.user_id == current_user.id)
+    )
+    result = await db.execute(stmt)
+    rows = result.all()
+
+    items = []
+    for item, product in rows:
+        primary_img = next(
+            (img.thumbnail_url for img in product.images if img.is_primary),
+            product.images[0].thumbnail_url if product.images else None,
+        )
+        items.append(
+            WishlistItemResponse(
+                id=item.id,
+                product_id=product.id,
+                product_title=product.title,
+                product_price=float(product.price),
+                product_image_url=primary_img,
+                created_at=item.created_at,
+            )
+        )
+    return ResponseEnvelope(success=True, data=items)
+
+
+@router.post(
+    "/wishlist/{product_id}",
+    response_model=ResponseEnvelope[dict],
+    status_code=status.HTTP_201_CREATED,
+    summary="Add product to wishlist",
+)
+async def add_to_wishlist(
+    product_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    # Verify product exists
+    product = await db.get(Product, product_id)
+    if not product:
+        raise NotFoundException("Product", product_id)
+
+    # Get user wishlist
+    w_res = await db.execute(select(Wishlist).where(Wishlist.user_id == current_user.id))
+    wishlist = w_res.scalar_one_or_none()
+    if not wishlist:
+        wishlist = Wishlist(user_id=current_user.id)
+        db.add(wishlist)
+        await db.flush()
+
+    # Check already in wishlist
+    existing = await db.execute(
+        select(WishlistItem).where(
+            WishlistItem.wishlist_id == wishlist.id,
+            WishlistItem.product_id == product_id,
+        )
+    )
+    if existing.scalar_one_or_none():
+        raise ConflictException("Product is already in your wishlist.")
+
+    item = WishlistItem(wishlist_id=wishlist.id, product_id=product_id)
+    db.add(item)
+    await db.commit()
+
+    return ResponseEnvelope(success=True, data={"message": "Product added to wishlist"})
+
+
+@router.delete(
+    "/wishlist/{product_id}",
+    response_model=ResponseEnvelope[dict],
+    summary="Remove product from wishlist",
+)
+async def remove_from_wishlist(
+    product_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    w_res = await db.execute(select(Wishlist).where(Wishlist.user_id == current_user.id))
+    wishlist = w_res.scalar_one_or_none()
+    if wishlist:
+        existing = await db.execute(
+            select(WishlistItem).where(
+                WishlistItem.wishlist_id == wishlist.id,
+                WishlistItem.product_id == product_id,
+            )
+        )
+        item = existing.scalar_one_or_none()
+        if item:
+            await db.delete(item)
+            await db.commit()
+
+    return ResponseEnvelope(success=True, data={"message": "Product removed from wishlist"})
+
+
+# -------------------------------------------------------------
+# Cart Endpoints
+# -------------------------------------------------------------
+@router.get(
+    "/cart",
+    response_model=ResponseEnvelope[CartResponse],
+    summary="Get user's shopping cart",
+)
+async def get_cart(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    c_res = await db.execute(select(Cart).where(Cart.user_id == current_user.id))
+    cart = c_res.scalar_one_or_none()
+    if not cart:
+        cart = Cart(user_id=current_user.id)
+        db.add(cart)
+        await db.commit()
+        await db.refresh(cart)
+
+    stmt = (
+        select(CartItem, Product)
+        .join(Product, CartItem.product_id == Product.id)
+        .where(CartItem.cart_id == cart.id)
+    )
+    res = await db.execute(stmt)
+    rows = res.all()
+
+    items = []
+    total = 0.0
+    for c_item, product in rows:
+        primary_img = next(
+            (img.thumbnail_url for img in product.images if img.is_primary),
+            product.images[0].thumbnail_url if product.images else None,
+        )
+        p_price = float(product.price)
+        total += p_price
+        items.append(
+            CartItemResponse(
+                id=c_item.id,
+                product_id=product.id,
+                product_title=product.title,
+                product_price=p_price,
+                product_image_url=primary_img,
+                seller_id=product.seller_id,
+            )
+        )
+
+    return ResponseEnvelope(
+        success=True, data=CartResponse(items=items, total_amount=round(total, 2))
+    )
+
+
+@router.post(
+    "/cart/items",
+    response_model=ResponseEnvelope[dict],
+    status_code=status.HTTP_201_CREATED,
+    summary="Add product to cart",
+)
+async def add_to_cart(
+    data: CartItemAddRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    product_id = data.product_id
+    product = await db.get(Product, product_id)
+    if not product or product.status != "ACTIVE":
+        raise NotFoundException("Active Product", product_id)
+
+    if product.seller_id == current_user.id:
+        raise ConflictException("You cannot buy your own product listing.")
+
+    c_res = await db.execute(select(Cart).where(Cart.user_id == current_user.id))
+    cart = c_res.scalar_one_or_none()
+    if not cart:
+        cart = Cart(user_id=current_user.id)
+        db.add(cart)
+        await db.flush()
+
+    existing = await db.execute(
+        select(CartItem).where(
+            CartItem.cart_id == cart.id,
+            CartItem.product_id == product_id,
+        )
+    )
+    if existing.scalar_one_or_none():
+        return ResponseEnvelope(success=True, data={"message": "Product is already in your cart"})
+
+    cart_item = CartItem(cart_id=cart.id, product_id=product_id)
+    db.add(cart_item)
+    await db.commit()
+
+    return ResponseEnvelope(success=True, data={"message": "Product added to cart"})
+
+
+@router.delete(
+    "/cart/items/{item_id}",
+    response_model=ResponseEnvelope[dict],
+    summary="Remove item from cart",
+)
+async def remove_from_cart(
+    item_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    c_res = await db.execute(select(Cart).where(Cart.user_id == current_user.id))
+    cart = c_res.scalar_one_or_none()
+    if cart:
+        item = await db.get(CartItem, item_id)
+        if item and item.cart_id == cart.id:
+            await db.delete(item)
+            await db.commit()
+
+    return ResponseEnvelope(success=True, data={"message": "Item removed from cart"})
+
+
+# -------------------------------------------------------------
+# Order Creation & Checkout
+# -------------------------------------------------------------
+@router.post(
+    "/orders",
+    response_model=ResponseEnvelope[OrderResponse],
+    status_code=status.HTTP_201_CREATED,
+    summary="Create an order and initiate escrow checkout",
+)
+async def create_order(
+    data: OrderCreateRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    product = await db.get(Product, data.product_id)
+    if not product or product.status != "ACTIVE":
+        raise NotFoundException("Active Product", data.product_id)
+
+    if product.seller_id == current_user.id:
+        raise ConflictException("You cannot buy your own product listing.")
+
+    price = data.offered_price if data.offered_price else float(product.price)
+    shipping_fee = 50.0  # Standard flat domestic shipping
+    total = price + shipping_fee
+
+    order_num = f"ORD-{uuid.uuid4().hex[:8].upper()}"
+
+    order = Order(
+        order_number=order_num,
+        buyer_id=current_user.id,
+        seller_id=product.seller_id,
+        subtotal=price,
+        shipping_fee=shipping_fee,
+        total_amount=total,
+        status="PENDING_PAYMENT",
+        shipping_address_json=data.shipping_address.model_dump(),
+    )
+    db.add(order)
+    await db.flush()
+
+    order_item = OrderItem(
+        order_id=order.id,
+        product_id=product.id,
+        negotiated_price=price,
+        product_snapshot_json={
+            "title": product.title,
+            "price": float(product.price),
+            "seller_id": product.seller_id,
+        },
+    )
+    db.add(order_item)
+
+    # Initialize payment record
+    payment = Payment(
+        order_id=order.id,
+        provider=data.payment_provider,
+        transaction_reference=f"TXN-{uuid.uuid4().hex[:12].upper()}",
+        amount=total,
+        currency="THB",
+        status="INITIALIZED",
+    )
+    db.add(payment)
+
+    # Initialize shipment record
+    shipment = Shipment(
+        order_id=order.id,
+        carrier="THAILAND_POST",
+        shipping_status="LABEL_CREATED",
+    )
+    db.add(shipment)
+
+    # Reserve product so others cannot checkout
+    product.status = "RESERVED"
+
+    await db.commit()
+    await db.refresh(order)
+
+    payment_resp = PaymentResponse(
+        id=payment.id,
+        provider=payment.provider,
+        transaction_reference=payment.transaction_reference,
+        amount=float(payment.amount),
+        currency=payment.currency,
+        status=payment.status,
+    )
+
+    items_resp = [
+        OrderItemResponse(
+            id=order_item.id,
+            product_id=order_item.product_id,
+            negotiated_price=float(order_item.negotiated_price),
+            product_snapshot=order_item.product_snapshot_json,
+        )
+    ]
+
+    return ResponseEnvelope(
+        success=True,
+        data=OrderResponse(
+            id=order.id,
+            order_number=order.order_number,
+            buyer_id=order.buyer_id,
+            seller_id=order.seller_id,
+            subtotal=float(order.subtotal),
+            shipping_fee=float(order.shipping_fee),
+            total_amount=float(order.total_amount),
+            status=order.status,
+            shipping_address=order.shipping_address_json,
+            created_at=order.created_at,
+            items=items_resp,
+            payment=payment_resp,
+        ),
+    )

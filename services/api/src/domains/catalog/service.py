@@ -1,0 +1,306 @@
+from typing import List, Optional, Tuple
+from sqlalchemy import desc, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from services.api.src.core.exceptions import ForbiddenException, NotFoundException
+from services.api.src.models.product import (
+    Category,
+    Product,
+    ProductAttribute,
+    ProductCondition,
+    ProductImage,
+)
+from services.api.src.models.user import User
+from services.api.src.schemas.common import PaginationMeta
+from services.api.src.schemas.product import (
+    CategoryResponse,
+    ConditionResponse,
+    ProductAttributeItem,
+    ProductCreateRequest,
+    ProductFilterParams,
+    ProductImageItem,
+    ProductResponse,
+    ProductUpdateRequest,
+)
+
+
+class CatalogService:
+    """Product catalog and discovery service."""
+
+    @staticmethod
+    async def list_categories(db: AsyncSession) -> List[CategoryResponse]:
+        result = await db.execute(
+            select(Category).where(Category.is_active == True).order_by(Category.display_order)
+        )
+        categories = result.scalars().all()
+        return [
+            CategoryResponse(
+                id=c.id,
+                parent_id=c.parent_id,
+                name_en=c.name_en,
+                name_th=c.name_th,
+                slug=c.slug,
+                icon_url=c.icon_url,
+                display_order=c.display_order,
+            )
+            for c in categories
+        ]
+
+    @staticmethod
+    async def list_conditions(db: AsyncSession) -> List[ConditionResponse]:
+        result = await db.execute(select(ProductCondition))
+        conditions = result.scalars().all()
+        return [
+            ConditionResponse(
+                id=c.id,
+                code=c.code,
+                name_en=c.name_en,
+                name_th=c.name_th,
+                description_en=c.description_en,
+                description_th=c.description_th,
+            )
+            for c in conditions
+        ]
+
+    @staticmethod
+    def serialize_product(product: Product) -> ProductResponse:
+        seller_name = (
+            product.seller.profile.display_name
+            if (product.seller and product.seller.profile)
+            else "Unknown Seller"
+        )
+        seller_rating = (
+            product.seller.profile.rating_average
+            if (product.seller and product.seller.profile)
+            else 0.0
+        )
+        category_name = product.category.name_en if product.category else None
+        condition_code = product.condition.code if product.condition else None
+
+        images = [
+            ProductImageItem(
+                id=img.id,
+                image_url=img.image_url,
+                thumbnail_url=img.thumbnail_url,
+                phash=img.phash,
+                is_primary=img.is_primary,
+                display_order=img.display_order,
+            )
+            for img in (product.images or [])
+        ]
+        # Sort primary image first
+        images.sort(key=lambda x: (not x.is_primary, x.display_order))
+
+        attributes = [
+            ProductAttributeItem(
+                attribute_key=attr.attribute_key,
+                attribute_value=attr.attribute_value,
+            )
+            for attr in (product.attributes or [])
+        ]
+
+        return ProductResponse(
+            id=product.id,
+            seller_id=product.seller_id,
+            category_id=product.category_id,
+            condition_id=product.condition_id,
+            title=product.title,
+            description=product.description,
+            price=float(product.price),
+            original_price=float(product.original_price) if product.original_price else None,
+            status=product.status,
+            location_province=product.location_province,
+            location_district=product.location_district,
+            is_negotiable=product.is_negotiable,
+            view_count=product.view_count,
+            created_at=product.created_at,
+            updated_at=product.updated_at,
+            seller_display_name=seller_name,
+            seller_rating=seller_rating,
+            category_name=category_name,
+            condition_code=condition_code,
+            images=images,
+            attributes=attributes,
+        )
+
+    @staticmethod
+    async def create_product(
+        db: AsyncSession, seller: User, data: ProductCreateRequest
+    ) -> ProductResponse:
+        # Validate category
+        cat = await db.get(Category, data.category_id)
+        if not cat:
+            raise NotFoundException("Category", data.category_id)
+
+        # Validate condition
+        cond = await db.get(ProductCondition, data.condition_id)
+        if not cond:
+            raise NotFoundException("ProductCondition", data.condition_id)
+
+        product = Product(
+            seller_id=seller.id,
+            category_id=data.category_id,
+            condition_id=data.condition_id,
+            title=data.title,
+            description=data.description,
+            price=data.price,
+            original_price=data.original_price,
+            status="ACTIVE",
+            location_province=data.location_province,
+            location_district=data.location_district,
+            is_negotiable=data.is_negotiable,
+            view_count=0,
+        )
+        db.add(product)
+        await db.flush()
+
+        # Add images
+        for idx, img_in in enumerate(data.images):
+            img = ProductImage(
+                product_id=product.id,
+                image_url=img_in.image_url,
+                thumbnail_url=img_in.thumbnail_url or img_in.image_url,
+                phash=img_in.phash,
+                is_primary=img_in.is_primary if idx > 0 else True,
+                display_order=img_in.display_order or idx,
+            )
+            db.add(img)
+
+        # Add attributes
+        for attr_in in data.attributes:
+            attr = ProductAttribute(
+                product_id=product.id,
+                attribute_key=attr_in.attribute_key,
+                attribute_value=attr_in.attribute_value,
+            )
+            db.add(attr)
+
+        await db.commit()
+        await db.refresh(product)
+        return CatalogService.serialize_product(product)
+
+    @staticmethod
+    async def get_product(db: AsyncSession, product_id: str) -> ProductResponse:
+        result = await db.execute(select(Product).where(Product.id == product_id))
+        product = result.scalar_one_or_none()
+        if not product or product.status == "ARCHIVED":
+            raise NotFoundException("Product", product_id)
+
+        # Increment view count
+        product.view_count += 1
+        await db.commit()
+        await db.refresh(product)
+
+        return CatalogService.serialize_product(product)
+
+    @staticmethod
+    async def update_product(
+        db: AsyncSession, product_id: str, seller: User, data: ProductUpdateRequest
+    ) -> ProductResponse:
+        result = await db.execute(select(Product).where(Product.id == product_id))
+        product = result.scalar_one_or_none()
+        if not product:
+            raise NotFoundException("Product", product_id)
+
+        user_roles = [r.role_name for r in seller.roles]
+        if product.seller_id != seller.id and "ADMIN" not in user_roles:
+            raise ForbiddenException("You cannot edit a product you do not own.")
+
+        if data.title is not None:
+            product.title = data.title
+        if data.description is not None:
+            product.description = data.description
+        if data.price is not None:
+            product.price = data.price
+        if data.original_price is not None:
+            product.original_price = data.original_price
+        if data.category_id is not None:
+            product.category_id = data.category_id
+        if data.condition_id is not None:
+            product.condition_id = data.condition_id
+        if data.location_province is not None:
+            product.location_province = data.location_province
+        if data.location_district is not None:
+            product.location_district = data.location_district
+        if data.is_negotiable is not None:
+            product.is_negotiable = data.is_negotiable
+        if data.status is not None:
+            product.status = data.status
+
+        await db.commit()
+        await db.refresh(product)
+        return CatalogService.serialize_product(product)
+
+    @staticmethod
+    async def delete_product(db: AsyncSession, product_id: str, seller: User) -> None:
+        result = await db.execute(select(Product).where(Product.id == product_id))
+        product = result.scalar_one_or_none()
+        if not product:
+            raise NotFoundException("Product", product_id)
+
+        user_roles = [r.role_name for r in seller.roles]
+        if product.seller_id != seller.id and "ADMIN" not in user_roles:
+            raise ForbiddenException("You cannot delete a product you do not own.")
+
+        # Soft delete by marking ARCHIVED
+        product.status = "ARCHIVED"
+        await db.commit()
+
+    @staticmethod
+    async def filter_products(
+        db: AsyncSession, params: ProductFilterParams
+    ) -> Tuple[List[ProductResponse], PaginationMeta]:
+        query = select(Product).where(Product.status == "ACTIVE")
+
+        # Search term filter
+        if params.q:
+            term = f"%{params.q.strip().lower()}%"
+            query = query.where(
+                or_(
+                    func.lower(Product.title).like(term),
+                    func.lower(Product.description).like(term),
+                )
+            )
+
+        if params.category_id:
+            query = query.where(Product.category_id == params.category_id)
+        if params.condition_id:
+            query = query.where(Product.condition_id == params.condition_id)
+        if params.province:
+            query = query.where(func.lower(Product.location_province) == params.province.lower())
+        if params.min_price is not None:
+            query = query.where(Product.price >= params.min_price)
+        if params.max_price is not None:
+            query = query.where(Product.price <= params.max_price)
+
+        # Count total
+        count_query = select(func.count()).select_from(query.subquery())
+        total_res = await db.execute(count_query)
+        total = total_res.scalar() or 0
+
+        # Sorting
+        if params.sort == "price_asc":
+            query = query.order_by(Product.price.asc())
+        elif params.sort == "price_desc":
+            query = query.order_by(Product.price.desc())
+        elif params.sort == "views":
+            query = query.order_by(Product.view_count.desc())
+        else:
+            query = query.order_by(Product.created_at.desc())
+
+        # Pagination
+        offset = (params.page - 1) * params.limit
+        query = query.offset(offset).limit(params.limit)
+
+        result = await db.execute(query)
+        products = result.scalars().all()
+
+        total_pages = (total + params.limit - 1) // params.limit if total > 0 else 0
+        meta = PaginationMeta(
+            page=params.page,
+            limit=params.limit,
+            total=total,
+            total_pages=total_pages,
+        )
+
+        serialized = [CatalogService.serialize_product(p) for p in products]
+        return serialized, meta

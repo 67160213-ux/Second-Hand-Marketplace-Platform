@@ -1,0 +1,183 @@
+from typing import List, Optional
+from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from services.api.src.core.database import get_db
+from services.api.src.core.exceptions import ConflictException, ForbiddenException, NotFoundException
+from services.api.src.domains.auth.dependencies import get_current_user, require_role
+from services.api.src.models.commerce import Order
+from services.api.src.models.moderation import AIModerationLog, AuditLog, Report, Review
+from services.api.src.models.product import Product
+from services.api.src.models.user import User, UserProfile
+from services.api.src.schemas.common import ResponseEnvelope
+
+router = APIRouter(tags=["Reviews, Reports & Trust"])
+
+
+class ReviewCreateRequest(BaseModel):
+    order_id: str
+    rating: int = Field(..., ge=1, le=5)
+    comment: Optional[str] = Field(None, max_length=1000)
+
+
+class ReportCreateRequest(BaseModel):
+    target_type: str = Field(..., description="PRODUCT | USER | CONVERSATION")
+    target_id: str
+    reason: str = Field(..., max_length=64)
+    details: Optional[str] = Field(None, max_length=1000)
+
+
+class ModerationActionRequest(BaseModel):
+    action: str = Field(..., description="APPROVE | REJECT | SUSPEND")
+    notes: Optional[str] = None
+
+
+@router.post(
+    "/reviews",
+    response_model=ResponseEnvelope[dict],
+    status_code=status.HTTP_201_CREATED,
+    summary="Submit a verified purchase review post-transaction",
+)
+async def create_review(
+    data: ReviewCreateRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    order = await db.get(Order, data.order_id)
+    if not order:
+        raise NotFoundException("Order", data.order_id)
+
+    if current_user.id not in [order.buyer_id, order.seller_id]:
+        raise ForbiddenException("Only transaction participants can review this order.")
+
+    # Determine reviewer and reviewee
+    reviewee_id = order.seller_id if current_user.id == order.buyer_id else order.buyer_id
+
+    # Check for existing review
+    existing = await db.execute(
+        select(Review).where(
+            Review.order_id == order.id,
+            Review.reviewer_id == current_user.id,
+        )
+    )
+    if existing.scalar_one_or_none():
+        raise ConflictException("You have already reviewed this transaction.")
+
+    review = Review(
+        order_id=order.id,
+        reviewer_id=current_user.id,
+        reviewee_id=reviewee_id,
+        rating=data.rating,
+        comment=data.comment,
+    )
+    db.add(review)
+
+    # Update seller reputation Bayesian rating
+    prof_res = await db.execute(select(UserProfile).where(UserProfile.user_id == reviewee_id))
+    profile = prof_res.scalar_one_or_none()
+    if profile:
+        new_count = profile.rating_count + 1
+        new_avg = ((profile.rating_average * profile.rating_count) + data.rating) / new_count
+        profile.rating_average = round(new_avg, 2)
+        profile.rating_count = new_count
+
+    await db.commit()
+    return ResponseEnvelope(
+        success=True, data={"message": "Review submitted successfully and seller rating updated."}
+    )
+
+
+@router.post(
+    "/reports",
+    response_model=ResponseEnvelope[dict],
+    status_code=status.HTTP_201_CREATED,
+    summary="Report a suspicious product, user, or conversation",
+)
+async def create_report(
+    data: ReportCreateRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    report = Report(
+        reporter_id=current_user.id,
+        target_type=data.target_type.upper(),
+        target_id=data.target_id,
+        reason=data.reason,
+        details=data.details,
+        status="OPEN",
+    )
+    db.add(report)
+    await db.commit()
+    return ResponseEnvelope(
+        success=True,
+        data={"message": "Report submitted for human moderator inspection.", "report_id": report.id},
+    )
+
+
+@router.get(
+    "/admin/reports",
+    response_model=ResponseEnvelope[list],
+    summary="List active moderation reports (Moderator/Admin only)",
+)
+async def list_reports(
+    current_user: User = Depends(require_role("MODERATOR")),
+    db: AsyncSession = Depends(get_db),
+):
+    res = await db.execute(select(Report).where(Report.status == "OPEN").order_by(Report.created_at.desc()))
+    reports = res.scalars().all()
+    data = [
+        {
+            "id": r.id,
+            "reporter_id": r.reporter_id,
+            "target_type": r.target_type,
+            "target_id": r.target_id,
+            "reason": r.reason,
+            "details": r.details,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in reports
+    ]
+    return ResponseEnvelope(success=True, data=data)
+
+
+@router.post(
+    "/admin/reports/{report_id}/action",
+    response_model=ResponseEnvelope[dict],
+    summary="Resolve moderation report (Moderator/Admin only)",
+)
+async def resolve_report(
+    report_id: str,
+    action_data: ModerationActionRequest,
+    current_user: User = Depends(require_role("MODERATOR")),
+    db: AsyncSession = Depends(get_db),
+):
+    report = await db.get(Report, report_id)
+    if not report:
+        raise NotFoundException("Report", report_id)
+
+    report.status = "RESOLVED"
+    report.moderator_id = current_user.id
+
+    # If action is REJECT or SUSPEND, act on the target
+    if action_data.action == "REJECT" and report.target_type == "PRODUCT":
+        prod = await db.get(Product, report.target_id)
+        if prod:
+            prod.status = "REJECTED"
+    elif action_data.action == "SUSPEND" and report.target_type == "USER":
+        usr = await db.get(User, report.target_id)
+        if usr:
+            usr.status = "SUSPENDED"
+
+    # Log action to audit log
+    audit = AuditLog(
+        user_id=current_user.id,
+        action=f"MODERATION_{action_data.action}",
+        entity_type=report.target_type,
+        entity_id=report.target_id,
+        changes_json={"notes": action_data.notes},
+    )
+    db.add(audit)
+
+    await db.commit()
+    return ResponseEnvelope(success=True, data={"message": "Moderation resolution applied."})
