@@ -54,7 +54,7 @@ async def list_products(
     max_price: Optional[float] = Query(None, ge=0),
     sort: str = Query("newest", description="newest | price_asc | price_desc | views"),
     page: int = Query(1, ge=1),
-    limit: int = Query(20, ge=1, le=100),
+    limit: int = Query(120, ge=1, le=300),
     db: AsyncSession = Depends(get_db),
 ):
     params = ProductFilterParams(

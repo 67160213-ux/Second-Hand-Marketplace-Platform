@@ -96,5 +96,5 @@ class ProductFilterParams(BaseModel):
     max_price: Optional[float] = None
     sort: str = Field("newest", description="newest | price_asc | price_desc | views")
     page: int = Field(1, ge=1)
-    limit: int = Field(20, ge=1, le=100)
+    limit: int = Field(120, ge=1, le=300)
 

@@ -4,9 +4,47 @@ export const dynamic = "force-dynamic";
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Search, Filter, SlidersHorizontal, ArrowUpDown, X, Tag } from "lucide-react";
+import {
+  Search,
+  Filter,
+  SlidersHorizontal,
+  ArrowUpDown,
+  X,
+  Tag,
+  ChevronDown,
+  ChevronUp,
+  Grid,
+  CheckCircle,
+} from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
 import { API_URL } from "@/lib/api";
+
+const ALL_24_CATEGORIES = [
+  { id: "c-electronics", name_en: "Electronics & Gadgets", name_th: "อิเล็กทรอนิกส์และอุปกรณ์ไอที", slug: "electronics" },
+  { id: "c-mobile", name_en: "Mobile Phones & Tablets", name_th: "โทรศัพท์มือถือและแท็บเล็ต", slug: "mobile-phones" },
+  { id: "c-computers", name_en: "Computers & Laptops", name_th: "คอมพิวเตอร์และโน้ตบุ๊ก", slug: "computers" },
+  { id: "c-cameras", name_en: "Cameras & Photography", name_th: "กล้องและอุปกรณ์ถ่ายภาพ", slug: "cameras" },
+  { id: "c-audio", name_en: "Audio & Musical Instruments", name_th: "เครื่องเสียงและเครื่องดนตรี", slug: "audio-musical" },
+  { id: "c-gaming", name_en: "Video Games & Consoles", name_th: "วิดีโอเกมและเครื่องเล่นเกม", slug: "gaming" },
+  { id: "c-fashion", name_en: "Fashion & Apparel", name_th: "แฟชั่นและเสื้อผ้า", slug: "fashion" },
+  { id: "c-watches", name_en: "Watches & Luxury Goods", name_th: "นาฬิกาและสินค้าแบรนด์เนม", slug: "watches-luxury" },
+  { id: "c-jewelry", name_en: "Jewelry & Accessories", name_th: "เครื่องประดับและจิวเวลรี่", slug: "jewelry-accessories" },
+  { id: "c-home", name_en: "Home & Living Furniture", name_th: "เฟอร์นิเจอร์และของแต่งบ้าน", slug: "home-living" },
+  { id: "c-kitchen", name_en: "Home & Kitchen Appliances", name_th: "เครื่องใช้ไฟฟ้าในบ้าน", slug: "kitchen-appliances" },
+  { id: "c-vehicles", name_en: "Vehicles & Auto Parts", name_th: "ยานยนต์และอะไหล่", slug: "vehicles" },
+  { id: "c-sports", name_en: "Sports & Fitness Equipment", name_th: "อุปกรณ์กีฬาและฟิตเนส", slug: "sports-fitness" },
+  { id: "c-bicycles", name_en: "Bicycles & Camping Gear", name_th: "จักรยานและแคมปิ้ง", slug: "bicycles-outdoor" },
+  { id: "c-collectibles", name_en: "Collectibles & Art", name_th: "ของสะสมและงานศิลปะ", slug: "collectibles-art" },
+  { id: "c-toys", name_en: "Toys, Figures & Hobbies", name_th: "ของเล่นและโมเดลฟิกเกอร์", slug: "toys-hobbies" },
+  { id: "c-books", name_en: "Books & Comics", name_th: "หนังสือและนิยายการ์ตูน", slug: "books-stationery" },
+  { id: "c-beauty", name_en: "Beauty & Personal Care", name_th: "สุขภาพและความงาม", slug: "beauty-health" },
+  { id: "c-baby", name_en: "Baby & Kids Products", name_th: "สินค้าแม่และเด็ก", slug: "baby-kids" },
+  { id: "c-pets", name_en: "Pet Supplies & Accessories", name_th: "อุปกรณ์สัตว์เลี้ยง", slug: "pet-supplies" },
+  { id: "c-tools", name_en: "Tools & Hardware", name_th: "เครื่องมือช่างและ DIY", slug: "tools-diy" },
+  { id: "c-office", name_en: "Office Supplies & Equipment", name_th: "อุปกรณ์สำนักงาน", slug: "office-stationery" },
+  { id: "c-amulets", name_en: "Thai Amulets & Talismans", name_th: "พระเครื่องและวัตถุมงคล", slug: "amulets-spiritual" },
+  { id: "c-tickets", name_en: "Tickets & Gift Vouchers", name_th: "บัตรกำนัลและคูปอง", slug: "tickets-vouchers" },
+];
 
 function BrowseContent() {
   const router = useRouter();
@@ -15,7 +53,7 @@ function BrowseContent() {
   const initialCategory = searchParams?.get("category_id") || "";
 
   const [products, setProducts] = useState<any[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>(ALL_24_CATEGORIES);
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [selectedCondition, setSelectedCondition] = useState<string>("");
   const [minPrice, setMinPrice] = useState<string>("");
@@ -23,6 +61,7 @@ function BrowseContent() {
   const [searchQuery, setSearchQuery] = useState<string>(initialQuery);
   const [sortBy, setSortBy] = useState<string>("newest");
   const [isLoading, setIsLoading] = useState(false);
+  const [isCategoryExpanded, setIsCategoryExpanded] = useState(false);
 
   // Sync if URL search param changes from outside (e.g. back/forward navigation)
   useEffect(() => {
@@ -42,20 +81,14 @@ function BrowseContent() {
       try {
         const res = await fetch(`${API_URL}/categories`);
         const json = await res.json();
-        if (json.success && Array.isArray(json.data)) {
+        if (json.success && Array.isArray(json.data) && json.data.length > 0) {
           setCategories(json.data);
           return;
         }
       } catch (e) {
         // Fallback demo categories
       }
-      setCategories([
-        { id: "c1", name_en: "Electronics & Gadgets", slug: "electronics" },
-        { id: "c2", name_en: "Mobile Phones & Tablets", slug: "mobile-phones" },
-        { id: "c3", name_en: "Computers & Laptops", slug: "computers" },
-        { id: "c4", name_en: "Cameras & Photography", slug: "cameras" },
-        { id: "c5", name_en: "Fashion & Apparel", slug: "fashion" },
-      ]);
+      setCategories(ALL_24_CATEGORIES);
     }
     loadMeta();
   }, []);
@@ -72,6 +105,7 @@ function BrowseContent() {
         if (minPrice) params.set("min_price", minPrice);
         if (maxPrice) params.set("max_price", maxPrice);
         if (sortBy) params.set("sort", sortBy);
+        params.set("limit", "150"); // Fetch all 100+ marketplace products
 
         const res = await fetch(`${API_URL}/products?${params.toString()}`);
         if (res.ok) {
@@ -93,7 +127,7 @@ function BrowseContent() {
           title: "Apple iPhone 14 Pro Max 256GB Deep Purple (Like New)",
           price: 26500,
           originalPrice: 44900,
-          imageUrl: "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=600&auto=format&fit=crop",
+          imageUrl: "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=600&auto=format&fit=crop",
           conditionCode: "LIKE_NEW",
           locationProvince: "Bangkok",
           sellerRating: 4.9,
@@ -167,6 +201,11 @@ function BrowseContent() {
     setMaxPrice("");
   };
 
+  const activeCategoryObj = categories.find((c) => c.id === selectedCategory);
+
+  // Categories visible: if expanded show all 24, else show first 8
+  const displayedCategories = isCategoryExpanded ? categories : categories.slice(0, 8);
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       {/* Header & Search Bar */}
@@ -224,50 +263,97 @@ function BrowseContent() {
       )}
 
       {/* Filter & Sorting Controls */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-        {/* Category Filter */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4.5 space-y-3.5 shadow-sm">
+        {/* Category Filter Header */}
+        <div className="flex items-center justify-between text-xs text-slate-600 font-bold border-b border-slate-100 pb-2">
+          <div className="flex items-center gap-2">
+            <Tag className="w-3.5 h-3.5 text-blue-600" />
+            <span>หมวดหมู่สินค้า ({categories.length} หมวด)</span>
+            {selectedCategory && (
+              <span className="bg-blue-100 text-blue-700 font-extrabold px-2 py-0.5 rounded-full text-[10px]">
+                {activeCategoryObj?.name_en || "Selected"}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsCategoryExpanded(!isCategoryExpanded)}
+            className="text-blue-600 hover:text-blue-700 flex items-center gap-1 font-semibold transition"
+          >
+            <span>{isCategoryExpanded ? "ย่อหมวดหมู่" : `ดูครบทั้ง ${categories.length} หมวดหมู่`}</span>
+            {isCategoryExpanded ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+
+        {/* Category Pills */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setSelectedCategory("")}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition flex items-center gap-1.5 ${
               selectedCategory === ""
                 ? "bg-blue-600 text-white shadow-sm"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
-            All Categories
+            <span>All Categories</span>
           </button>
-          {categories.map((c) => (
+          {displayedCategories.map((c) => (
             <button
               key={c.id}
               type="button"
               onClick={() => setSelectedCategory(c.id === selectedCategory ? "" : c.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition flex items-center gap-1 ${
                 selectedCategory === c.id
                   ? "bg-blue-600 text-white shadow-sm"
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200"
               }`}
             >
-              {c.name_en}
+              <span>{c.name_en}</span>
+              {c.name_th && (
+                <span className={`text-[10px] ${selectedCategory === c.id ? "text-blue-100" : "text-slate-400"}`}>
+                  ({c.name_th.length > 10 ? c.name_th.slice(0, 10) + ".." : c.name_th})
+                </span>
+              )}
             </button>
           ))}
         </div>
 
-        {/* Sort Selector */}
-        <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-          <ArrowUpDown className="w-4 h-4 text-slate-400" />
-          <span>Sort by:</span>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            className="border border-slate-200 rounded-lg px-2.5 py-1 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="newest">Newest First</option>
-            <option value="price_asc">Price: Low to High</option>
-            <option value="price_desc">Price: High to Low</option>
-            <option value="views">Most Popular</option>
-          </select>
+        {/* Sorting & Filter bar bottom */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+            <span>
+              พบสินค้า <strong>{products.length}</strong> รายการ
+            </span>
+            {selectedCategory && (
+              <button
+                type="button"
+                onClick={() => setSelectedCategory("")}
+                className="text-rose-600 hover:underline flex items-center gap-0.5 ml-2"
+              >
+                <X className="w-3 h-3" /> ล้างตัวกรองหมวด
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+            <ArrowUpDown className="w-4 h-4 text-slate-400" />
+            <span>Sort by:</span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="border border-slate-200 rounded-lg px-2.5 py-1 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="newest">Newest First</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+              <option value="views">Most Popular</option>
+            </select>
+          </div>
         </div>
       </div>
 

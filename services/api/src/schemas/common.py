@@ -6,7 +6,7 @@ DataT = TypeVar("DataT")
 
 class PaginationMeta(BaseModel):
     page: int = Field(1, ge=1, description="Current page number")
-    limit: int = Field(20, ge=1, le=100, description="Items per page")
+    limit: int = Field(120, ge=1, le=300, description="Items per page")
     total: int = Field(0, ge=0, description="Total matching items")
     total_pages: int = Field(0, ge=0, description="Total calculated pages")
 

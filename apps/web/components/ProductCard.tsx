@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { ShieldCheck, MapPin, Sparkles } from "lucide-react";
 
@@ -37,6 +39,10 @@ export function ProductCard({
           <img
             src={imageUrl}
             alt={title}
+            onError={(e) => {
+              (e.target as HTMLImageElement).src =
+                "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=600&auto=format&fit=crop";
+            }}
             className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
           />
         ) : (

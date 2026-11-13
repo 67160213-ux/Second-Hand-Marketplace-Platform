@@ -10,7 +10,7 @@ export default function HomePage() {
       title: "Apple iPhone 14 Pro Max 256GB Deep Purple (Like New)",
       price: 26500,
       originalPrice: 44900,
-      imageUrl: "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=600&auto=format&fit=crop",
+      imageUrl: "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=600&auto=format&fit=crop",
       conditionCode: "LIKE_NEW",
       locationProvince: "Bangkok",
       sellerRating: 4.9,
