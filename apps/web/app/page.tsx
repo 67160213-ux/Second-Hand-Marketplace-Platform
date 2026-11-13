@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { Sparkles, Shield, Search, ArrowRight, Zap, CheckCircle2 } from "lucide-react";
+import { Sparkles, Shield, ArrowRight, Zap, CheckCircle2 } from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
+import { HomeSearchBar } from "@/components/HomeSearchBar";
 
 export default function HomePage() {
   const mockFeatured = [
@@ -67,23 +68,8 @@ export default function HomePage() {
             The open-source marketplace that inspects duplicate photos, recommends fair prices, and generates high-converting listings in seconds.
           </p>
 
-          {/* Search Bar */}
-          <div className="max-w-xl mx-auto pt-2">
-            <form className="relative flex items-center shadow-lg shadow-blue-500/10 rounded-full border border-slate-200 bg-white p-1.5">
-              <Search className="w-5 h-5 text-slate-400 ml-3" />
-              <input
-                type="text"
-                placeholder="What are you looking for today? (e.g. Sony A7, iPhone, Rolex)"
-                className="w-full bg-transparent px-3 py-2 text-sm focus:outline-none text-slate-800 placeholder-slate-400"
-              />
-              <button
-                type="submit"
-                className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-full text-sm font-semibold transition shrink-0"
-              >
-                Search
-              </button>
-            </form>
-          </div>
+          {/* Interactive Search Bar with Live Matching */}
+          <HomeSearchBar />
 
           {/* Trust badges */}
           <div className="pt-4 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-500 font-medium">

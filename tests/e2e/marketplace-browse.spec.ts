@@ -9,7 +9,7 @@ test.describe("Marketplace Browse & Catalog Flow", () => {
     await expect(page.locator("text=SecondSense").or(page.locator("text=2HandToYou")).first()).toBeVisible();
 
     // Check Search bar and Filter Controls
-    const searchInput = page.locator('input[placeholder*="Search"]');
+    const searchInput = page.locator('input[placeholder*="Search"]').first();
     await expect(searchInput).toBeVisible();
 
     // Check Category Pills / Badges
