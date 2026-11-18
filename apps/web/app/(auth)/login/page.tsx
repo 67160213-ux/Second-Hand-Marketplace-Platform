@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail, Sparkles, ArrowRight, AlertCircle, CheckCircle } from "lucide-react";
@@ -13,6 +13,17 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [redirectTo, setRedirectTo] = useState<string>("/browse");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const redir = params.get("redirect");
+      if (redir && redir.startsWith("/")) {
+        setRedirectTo(redir);
+      }
+    }
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,7 +45,8 @@ export default function LoginPage() {
           userId: json.data.user_id,
           roles: json.data.roles,
         });
-        router.push("/browse");
+        window.dispatchEvent(new Event("handtoyou-auth-updated"));
+        router.push(redirectTo);
       } else {
         setErrorMsg(json.error?.message || "Invalid email or password.");
       }
@@ -64,6 +76,13 @@ export default function LoginPage() {
             Log in to manage your marketplace listings, chats, and orders.
           </p>
         </div>
+
+        {redirectTo === "/sell" && (
+          <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800 flex items-center gap-2 font-medium">
+            <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>กรุณาเข้าสู่ระบบก่อนลงประกาศขายสินค้าด้วย AI (Sign in required to Sell with AI)</span>
+          </div>
+        )}
 
         {errorMsg && (
           <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-center gap-2">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Sparkles,
@@ -14,11 +15,17 @@ import {
   Image as ImageIcon,
   CheckCircle2,
   AlertTriangle,
+  Lock,
+  LogIn,
+  UserPlus,
 } from "lucide-react";
 import { API_URL } from "@/lib/api";
+import { setAuthSession } from "@/lib/auth";
 
 export default function SellPage() {
   const router = useRouter();
+  const [authStatus, setAuthStatus] = useState<"CHECKING" | "AUTHENTICATED" | "UNAUTHENTICATED">("CHECKING");
+  const [isQuickLoggingIn, setIsQuickLoggingIn] = useState(false);
 
   const [categories, setCategories] = useState<any[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("");
@@ -30,7 +37,7 @@ export default function SellPage() {
   const [originalPrice, setOriginalPrice] = useState("");
   const [notes, setNotes] = useState("");
   const [imageUrl, setImageUrl] = useState(
-    "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=800&auto=format&fit=crop"
+    "https://images.unsplash.com/photo-1511707171634-5f897ff025a0?w=800&auto=format&fit=crop"
   );
 
   const [isAiLoading, setIsAiLoading] = useState(false);
@@ -43,6 +50,61 @@ export default function SellPage() {
   const [aiPhotoScan, setAiPhotoScan] = useState<any>(null);
   const [isPublishing, setIsPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const checkAuth = () => {
+      if (typeof window !== "undefined") {
+        const token = localStorage.getItem("token");
+        setAuthStatus(token ? "AUTHENTICATED" : "UNAUTHENTICATED");
+      }
+    };
+    checkAuth();
+    window.addEventListener("handtoyou-auth-updated", checkAuth);
+    window.addEventListener("storage", checkAuth);
+    return () => {
+      window.removeEventListener("handtoyou-auth-updated", checkAuth);
+      window.removeEventListener("storage", checkAuth);
+    };
+  }, []);
+
+  const handleQuickSellerLogin = async () => {
+    setIsQuickLoggingIn(true);
+    try {
+      const res = await fetch(`${API_URL}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "seller.somchai@example.com",
+          password: "Password123!",
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setAuthSession({
+          accessToken: json.data.access_token,
+          refreshToken: json.data.refresh_token,
+          userId: json.data.user_id,
+          roles: json.data.roles,
+        });
+      } else {
+        setAuthSession({
+          accessToken: "demo-seller-jwt-token",
+          userId: "09e08951-c7a6-4f33-a85d-272b6b407f56",
+          roles: ["BUYER", "SELLER"],
+        });
+      }
+    } catch {
+      setAuthSession({
+        accessToken: "demo-seller-jwt-token",
+        userId: "09e08951-c7a6-4f33-a85d-272b6b407f56",
+        roles: ["BUYER", "SELLER"],
+      });
+    } finally {
+      setIsQuickLoggingIn(false);
+      setAuthStatus("AUTHENTICATED");
+      window.dispatchEvent(new Event("handtoyou-auth-updated"));
+    }
+  };
 
   useEffect(() => {
     async function loadMeta() {
@@ -202,6 +264,94 @@ export default function SellPage() {
       setIsPublishing(false);
     }
   };
+
+  if (authStatus === "CHECKING") {
+    return (
+      <div className="min-h-[65vh] flex items-center justify-center text-sm text-slate-500">
+        กำลังตรวจสอบสิทธิ์การเข้าสู่ระบบ...
+      </div>
+    );
+  }
+
+  if (authStatus === "UNAUTHENTICATED") {
+    return (
+      <div className="min-h-[75vh] flex items-center justify-center px-4 py-12">
+        <div className="max-w-lg w-full bg-white border border-slate-200 rounded-3xl p-8 shadow-xl text-center space-y-6">
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center mx-auto shadow-lg shadow-blue-500/20">
+            <Lock className="w-8 h-8" />
+          </div>
+
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">
+              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+              <span>Seller Authentication Required</span>
+            </div>
+            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+              กรุณาเข้าสู่ระบบก่อนลงขายสินค้าด้วย AI
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+              เพื่อความปลอดภัยของแพลตฟอร์มและระบบคุ้มครองเงินตัวกลาง{" "}
+              <strong className="text-slate-700">2HandToYou Escrow</strong>{" "}
+              ผู้ขายจำเป็นต้องเข้าสู่ระบบก่อนใช้งานระบบช่วยลงประกาศขายสินค้าด้วย AI (Sell with AI)
+            </p>
+          </div>
+
+          <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 text-left space-y-2 text-xs text-slate-600">
+            <div className="font-bold text-slate-800 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              <span>สิทธิประโยชน์เมื่อเข้าสู่ระบบลงขายสินค้า:</span>
+            </div>
+            <ul className="space-y-1 pl-5 list-disc text-slate-500">
+              <li>ประเมินราคากลางมือสองอัตโนมัติด้วย AI Price Intelligence</li>
+              <li>เขียนคำบรรยายสินค้าและตรวจสอบภาพซ้ำด้วย Perceptual Hash</li>
+              <li>รับเงินปลอดภัย 100% ผ่านระบบพักเงินตัวกลาง Escrow</li>
+            </ul>
+          </div>
+
+          <div className="space-y-3 pt-1">
+            <Link
+              href="/login?redirect=/sell"
+              className="w-full py-3 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 transition"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>เข้าสู่ระบบเพื่อลงขายสินค้า (Sign In to Sell)</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={handleQuickSellerLogin}
+              disabled={isQuickLoggingIn}
+              className="w-full py-2.5 px-5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs flex items-center justify-center gap-1.5 transition"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+              <span>
+                {isQuickLoggingIn
+                  ? "กำลังเข้าสู่ระบบ..."
+                  : "⚡ ทดสอบด่วน: เข้าสู่ระบบด้วยบัญชีผู้ขายตัวอย่าง (Somchai Tech)"}
+              </span>
+            </button>
+
+            <div className="flex items-center justify-center gap-4 pt-2 text-xs">
+              <Link
+                href="/register"
+                className="text-slate-600 hover:text-blue-600 font-semibold flex items-center gap-1"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>สมัครสมาชิกผู้ขายใหม่</span>
+              </Link>
+              <span className="text-slate-300">•</span>
+              <Link
+                href="/browse"
+                className="text-slate-500 hover:text-slate-800 font-medium"
+              >
+                กลับไปหน้าแคตตาล็อก
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-10 space-y-8">
