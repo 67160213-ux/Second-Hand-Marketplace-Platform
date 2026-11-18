@@ -186,10 +186,10 @@ async def resolve_report(
 @router.get(
     "/admin/flagged-products",
     response_model=ResponseEnvelope[list],
-    summary="List products flagged as PENDING_REVIEW by AI Fraud/Vision Guard (Moderator/Admin only)",
+    summary="List products flagged as PENDING_REVIEW by AI Fraud/Vision Guard (Admin only)",
 )
 async def list_flagged_products(
-    current_user: User = Depends(require_role("MODERATOR")),
+    current_user: User = Depends(require_role("ADMIN")),
     db: AsyncSession = Depends(get_db),
 ):
     from services.api.src.domains.ai.providers.local import LocalDeterministicAIProvider
@@ -255,12 +255,12 @@ async def list_flagged_products(
 @router.post(
     "/admin/flagged-products/{product_id}/action",
     response_model=ResponseEnvelope[dict],
-    summary="Approve or Reject a flagged PENDING_REVIEW product (Moderator/Admin only)",
+    summary="Approve or Reject a flagged PENDING_REVIEW product (Admin only)",
 )
 async def resolve_flagged_product(
     product_id: str,
     action_data: ModerationActionRequest,
-    current_user: User = Depends(require_role("MODERATOR")),
+    current_user: User = Depends(require_role("ADMIN")),
     db: AsyncSession = Depends(get_db),
 ):
     prod = await db.get(Product, product_id)

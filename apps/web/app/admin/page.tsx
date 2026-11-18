@@ -60,8 +60,8 @@ export default function AdminDashboardPage() {
         roles = [];
       }
 
-      const isPrivileged = roles.includes("ADMIN") || roles.includes("MODERATOR");
-      if (!token || !isPrivileged) {
+      const isAdminOnly = Array.isArray(roles) && roles.includes("ADMIN");
+      if (!token || !isAdminOnly) {
         setAuthStatus("UNAUTHORIZED");
       } else {
         setAuthStatus("AUTHORIZED");

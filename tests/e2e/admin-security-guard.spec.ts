@@ -230,4 +230,25 @@ test.describe("Security & Admin Route Guard Flow", () => {
     const created = await createRes.json();
     expect(created.data.status).toBe("PENDING_REVIEW");
   });
+
+  test("Moderator Dashboard link in Navbar & API are strictly hidden/blocked from non-admin users", async ({
+    page,
+    request,
+  }) => {
+    // 1. Guest does not see Moderator Dashboard link in Navbar
+    await page.goto("http://localhost:3000/");
+    await expect(page.getByRole("link", { name: /Moderator Dashboard/ })).toBeHidden();
+
+    // 2. Non-admin seller cannot access /admin/flagged-products API (403)
+    const loginRes = await request.post("http://localhost:8000/api/v1/auth/login", {
+      data: { email: "seller.somchai@example.com", password: "Password123!" },
+    });
+    expect(loginRes.ok()).toBeTruthy();
+    const sellerToken = (await loginRes.json()).data.access_token;
+
+    const forbiddenRes = await request.get("http://localhost:8000/api/v1/admin/flagged-products", {
+      headers: { Authorization: `Bearer ${sellerToken}` },
+    });
+    expect(forbiddenRes.status()).toBe(403);
+  });
 });

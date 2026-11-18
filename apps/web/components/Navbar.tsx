@@ -61,6 +61,7 @@ export function Navbar() {
   const [cartCount, setCartCount] = useState(1);
   const [wishlistCount, setWishlistCount] = useState(0);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>(DEFAULT_NOTIFICATIONS);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -73,6 +74,15 @@ export function Navbar() {
           (typeof document !== "undefined" &&
             document.cookie.split(";").some((c) => c.trim().startsWith("token=")));
         setIsLoggedIn(hasToken);
+
+        const rolesRaw = localStorage.getItem("user_roles");
+        let roles: string[] = [];
+        try {
+          roles = rolesRaw ? JSON.parse(rolesRaw) : [];
+        } catch {
+          roles = [];
+        }
+        setIsAdmin(hasToken && Array.isArray(roles) && roles.includes("ADMIN"));
 
         const cartRaw = localStorage.getItem("handtoyou_cart");
         if (cartRaw) {
@@ -189,10 +199,12 @@ export function Navbar() {
             <Package className="w-4 h-4" />
             <span>Orders & Escrow</span>
           </Link>
-          <Link href="/admin" className="hover:text-purple-600 flex items-center gap-1 transition">
-            <Shield className="w-4 h-4 text-purple-600" />
-            <span>Moderator Dashboard</span>
-          </Link>
+          {isAdmin && (
+            <Link href="/admin" className="hover:text-purple-600 flex items-center gap-1 transition">
+              <Shield className="w-4 h-4 text-purple-600" />
+              <span>Moderator Dashboard</span>
+            </Link>
+          )}
         </nav>
 
         {/* Action Controls */}

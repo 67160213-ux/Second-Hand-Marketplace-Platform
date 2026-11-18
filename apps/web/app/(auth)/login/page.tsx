@@ -46,7 +46,8 @@ export default function LoginPage() {
           roles: json.data.roles,
         });
         window.dispatchEvent(new Event("handtoyou-auth-updated"));
-        router.push(redirectTo);
+        const isAdmin = Array.isArray(json.data.roles) && json.data.roles.includes("ADMIN");
+        router.push(isAdmin ? "/admin" : redirectTo);
       } else {
         setErrorMsg(json.error?.message || "Invalid email or password.");
       }
