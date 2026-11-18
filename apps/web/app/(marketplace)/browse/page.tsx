@@ -19,6 +19,33 @@ import {
 import { ProductCard } from "@/components/ProductCard";
 import { API_URL } from "@/lib/api";
 
+const CATEGORY_ICONS: Record<string, string> = {
+  electronics: "💻",
+  "mobile-phones": "📱",
+  computers: "🖥️",
+  cameras: "📷",
+  "audio-musical": "🎧",
+  gaming: "🎮",
+  fashion: "👕",
+  "watches-luxury": "⌚",
+  "jewelry-accessories": "💍",
+  "home-living": "🛋️",
+  "kitchen-appliances": "🍳",
+  vehicles: "🚗",
+  "sports-fitness": "🏸",
+  "bicycles-outdoor": "🚲",
+  "collectibles-art": "🎨",
+  "toys-hobbies": "🧸",
+  "books-stationery": "📚",
+  "beauty-health": "💄",
+  "baby-kids": "🍼",
+  "pet-supplies": "🐾",
+  "tools-diy": "🔧",
+  "office-stationery": "📎",
+  "amulets-spiritual": "🪬",
+  "tickets-vouchers": "🎟️",
+};
+
 const ALL_24_CATEGORIES = [
   { id: "c-electronics", name_en: "Electronics & Gadgets", name_th: "อิเล็กทรอนิกส์และอุปกรณ์ไอที", slug: "electronics" },
   { id: "c-mobile", name_en: "Mobile Phones & Tablets", name_th: "โทรศัพท์มือถือและแท็บเล็ต", slug: "mobile-phones" },
@@ -292,145 +319,233 @@ function BrowseContent() {
         </div>
       </div>
 
-      {/* Filter & Sorting Controls */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4.5 space-y-3.5 shadow-sm">
-        {/* Category Filter Header */}
-        <div className="flex items-center justify-between text-xs text-slate-600 font-bold border-b border-slate-100 pb-2">
-          <div className="flex items-center gap-2">
-            <Tag className="w-3.5 h-3.5 text-blue-600" />
-            <span>หมวดหมู่สินค้า ({categories.length} หมวด)</span>
-            {selectedCategory && (
-              <span className="bg-blue-100 text-blue-700 font-extrabold px-2 py-0.5 rounded-full text-[10px]">
-                {activeCategoryObj?.name_en || "Selected"}
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsCategoryExpanded(!isCategoryExpanded)}
-            className="text-blue-600 hover:text-blue-700 flex items-center gap-1 font-semibold transition"
-          >
-            <span>{isCategoryExpanded ? "ย่อหมวดหมู่" : `ดูครบทั้ง ${categories.length} หมวดหมู่`}</span>
-            {isCategoryExpanded ? (
-              <ChevronUp className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5" />
-            )}
-          </button>
-        </div>
-
-        {/* Category Pills */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSelectedCategory("")}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition flex items-center gap-1.5 ${
-              selectedCategory === ""
-                ? "bg-blue-600 text-white shadow-sm"
-                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-            }`}
-          >
-            <span>All Categories</span>
-          </button>
-          {displayedCategories.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setSelectedCategory(c.id === selectedCategory ? "" : c.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition flex items-center gap-1 ${
-                selectedCategory === c.id
-                  ? "bg-blue-600 text-white shadow-sm"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-              }`}
-            >
-              <span>{c.name_en}</span>
-              {c.name_th && (
-                <span className={`text-[10px] ${selectedCategory === c.id ? "text-blue-100" : "text-slate-400"}`}>
-                  ({c.name_th.length > 10 ? c.name_th.slice(0, 10) + ".." : c.name_th})
-                </span>
+      {/* Main 2-Column Catalog Layout: Left Sidebar Filter + Right Product Showcase */}
+      <div className="flex flex-col lg:flex-row gap-6 items-start">
+        {/* LEFT COLUMN: Sidebar Filters */}
+        <aside className="w-full lg:w-72 xl:w-80 shrink-0 space-y-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
+            {/* Header & Clear Filter */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <Tag className="w-4 h-4 text-blue-600" />
+                <h2 className="font-extrabold text-sm text-slate-900">
+                  หมวดหมู่สินค้า ({categories.length} หมวด)
+                </h2>
+              </div>
+              {(selectedCategory || selectedCondition || minPrice || maxPrice) && (
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  className="text-xs text-rose-600 hover:underline font-semibold"
+                >
+                  ล้างตัวกรอง
+                </button>
               )}
-            </button>
-          ))}
-        </div>
+            </div>
 
-        {/* Sorting & Filter bar bottom */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-            <span>
-              พบสินค้า <strong>{products.length}</strong> รายการ
-            </span>
-            {selectedCategory && (
+            {/* Category Vertical List */}
+            <div className="space-y-1 max-h-[580px] overflow-y-auto pr-1">
               <button
                 type="button"
                 onClick={() => setSelectedCategory("")}
-                className="text-rose-600 hover:underline flex items-center gap-0.5 ml-2"
+                className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-between ${
+                  selectedCategory === ""
+                    ? "bg-blue-600 text-white shadow-sm"
+                    : "text-slate-700 hover:bg-slate-100"
+                }`}
               >
-                <X className="w-3 h-3" /> ล้างตัวกรองหมวด
+                <div className="flex items-center gap-2">
+                  <span>🏪</span>
+                  <span>All Categories</span>
+                </div>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full ${
+                  selectedCategory === "" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                }`}>
+                  {selectedCategory === "" ? products.length : "ทั้งหมด"}
+                </span>
               </button>
-            )}
+
+              {categories.map((c) => {
+                const isSelected = selectedCategory === c.id;
+                const icon = CATEGORY_ICONS[c.slug] || "📦";
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(isSelected ? "" : c.id)}
+                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between group ${
+                      isSelected
+                        ? "bg-blue-50 text-blue-700 font-bold border border-blue-200 shadow-xs"
+                        : "text-slate-700 hover:bg-slate-50 border border-transparent"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-sm shrink-0">{icon}</span>
+                      <div className="truncate">
+                        <span className="block truncate font-semibold">{c.name_en}</span>
+                        {c.name_th && (
+                          <span className={`text-[10px] block truncate ${isSelected ? "text-blue-500" : "text-slate-400"}`}>
+                            ({c.name_th})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {isSelected && (
+                      <CheckCircle className="w-3.5 h-3.5 text-blue-600 shrink-0 ml-1" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Condition Filter */}
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <span className="text-xs font-bold text-slate-700 block">สภาพสินค้า (Condition)</span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {[
+                  { code: "", label: "ทั้งหมด" },
+                  { code: "NEW", label: "ของใหม่" },
+                  { code: "LIKE_NEW", label: "เหมือนใหม่" },
+                  { code: "GOOD", label: "สภาพดี" },
+                  { code: "FAIR", label: "สภาพพอใช้" },
+                ].map((cond) => (
+                  <button
+                    key={cond.code}
+                    type="button"
+                    onClick={() => setSelectedCondition(cond.code)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium text-center transition ${
+                      selectedCondition === cond.code
+                        ? "bg-slate-900 text-white font-bold"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {cond.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Price Filter */}
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <span className="text-xs font-bold text-slate-700 block">ช่วงราคา (฿)</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  placeholder="ต่ำสุด"
+                  value={minPrice}
+                  onChange={(e) => setMinPrice(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+                <span className="text-slate-400 text-xs">-</span>
+                <input
+                  type="number"
+                  placeholder="สูงสุด"
+                  value={maxPrice}
+                  onChange={(e) => setMaxPrice(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        {/* RIGHT CONTENT AREA: Sorting & Product Grid */}
+        <div className="flex-1 w-full min-w-0 space-y-4">
+          {/* Top Sort & Filter Bar */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-2 text-xs text-slate-600">
+              <span className="font-medium">
+                พบสินค้า <strong className="text-slate-900 font-extrabold">{products.length}</strong> รายการ
+              </span>
+              {activeCategoryObj && (
+                <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full text-xs font-bold border border-blue-200">
+                  <span>{activeCategoryObj.name_en}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory("")}
+                    className="hover:text-rose-600 ml-0.5"
+                    title="ล้างหมวดหมู่นี้"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+              {selectedCondition && (
+                <span className="inline-flex items-center gap-1 bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full text-xs font-medium">
+                  <span>{selectedCondition}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCondition("")}
+                    className="hover:text-rose-600"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+              <ArrowUpDown className="w-4 h-4 text-slate-400" />
+              <span>Sort by:</span>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium text-slate-800"
+              >
+                <option value="newest">Newest First</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="views">Most Popular</option>
+              </select>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-            <ArrowUpDown className="w-4 h-4 text-slate-400" />
-            <span>Sort by:</span>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="border border-slate-200 rounded-lg px-2.5 py-1 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="newest">Newest First</option>
-              <option value="price_asc">Price: Low to High</option>
-              <option value="price_desc">Price: High to Low</option>
-              <option value="views">Most Popular</option>
-            </select>
-          </div>
+          {/* Product Grid */}
+          {isLoading ? (
+            <div className="py-20 text-center text-sm text-slate-500">
+              <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+              <span>Filtering verified marketplace listings...</span>
+            </div>
+          ) : products.length === 0 ? (
+            <div className="py-20 text-center space-y-4 max-w-md mx-auto">
+              <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto text-slate-400">
+                <Search className="w-7 h-7" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-slate-800">
+                  ไม่พบสินค้าที่ตรงกับคำค้นหา &ldquo;{searchQuery}&rdquo;
+                </h3>
+                <p className="text-xs text-slate-500">
+                  ลองตรวจสอบตัวสะกด หรือใช้คำค้นหาที่กว้างขึ้น เช่น &ldquo;Sony&rdquo;, &ldquo;iPhone&rdquo;, &ldquo;Rolex&rdquo;, &ldquo;กล้อง&rdquo;
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-sm transition"
+              >
+                ล้างตัวกรองและดูสินค้าทั้งหมด
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {products.map((item) => (
+                <ProductCard
+                  key={item.id}
+                  id={item.id}
+                  title={item.title}
+                  price={item.price}
+                  originalPrice={item.original_price || item.originalPrice}
+                  imageUrl={item.images?.[0]?.thumbnail_url || item.images?.[0]?.image_url || item.imageUrl}
+                  conditionCode={item.condition_code || item.conditionCode}
+                  locationProvince={item.location_province || item.locationProvince || "Bangkok"}
+                  sellerRating={item.seller_rating || item.sellerRating || 4.9}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </div>
-
-      {/* Product Grid */}
-      {isLoading ? (
-        <div className="py-20 text-center text-sm text-slate-500">
-          <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <span>Filtering verified marketplace listings...</span>
-        </div>
-      ) : products.length === 0 ? (
-        <div className="py-20 text-center space-y-4 max-w-md mx-auto">
-          <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto text-slate-400">
-            <Search className="w-7 h-7" />
-          </div>
-          <div className="space-y-1">
-            <h3 className="text-base font-bold text-slate-800">
-              ไม่พบสินค้าที่ตรงกับคำค้นหา &ldquo;{searchQuery}&rdquo;
-            </h3>
-            <p className="text-xs text-slate-500">
-              ลองตรวจสอบตัวสะกด หรือใช้คำค้นหาที่กว้างขึ้น เช่น &ldquo;Sony&rdquo;, &ldquo;iPhone&rdquo;, &ldquo;Rolex&rdquo;, &ldquo;กล้อง&rdquo;
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleClearFilters}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-sm transition"
-          >
-            ล้างตัวกรองและดูสินค้าทั้งหมด
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {products.map((item) => (
-            <ProductCard
-              key={item.id}
-              id={item.id}
-              title={item.title}
-              price={item.price}
-              originalPrice={item.original_price || item.originalPrice}
-              imageUrl={item.images?.[0]?.thumbnail_url || item.images?.[0]?.image_url || item.imageUrl}
-              conditionCode={item.condition_code || item.conditionCode}
-              locationProvince={item.location_province || item.locationProvince || "Bangkok"}
-              sellerRating={item.seller_rating || item.sellerRating || 4.9}
-            />
-          ))}
-        </div>
-      )}
     </div>
   );
 }
