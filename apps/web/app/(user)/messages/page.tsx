@@ -181,6 +181,7 @@ function MessagesContent() {
   const [isSellerTyping, setIsSellerTyping] = useState(false);
   const [isOfferModalOpen, setIsOfferModalOpen] = useState(false);
   const [customOfferPrice, setCustomOfferPrice] = useState(initialOffer || "24000");
+  const [selectedLocalModel, setSelectedLocalModel] = useState<string>("local-rag-nlu");
 
   const [wsState, setWsState] = useState<"connected" | "connecting" | "offline">("connecting");
 
@@ -447,12 +448,40 @@ function MessagesContent() {
       );
     }
 
-    // Trigger Realistic Seller Reply after typing delay
+    // Trigger Local AI Model / RAG Chatbot Reply
     setIsSellerTyping(true);
-    const delay = 900 + Math.random() * 800; // 0.9s - 1.7s
-    setTimeout(() => {
+    const delay = 700 + Math.random() * 500;
+    setTimeout(async () => {
+      let replyText = "";
+      try {
+        const res = await fetch(`${API_URL}/ai/chat-reply`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: text,
+            product_id: activeConv.product_id,
+            product_title: activeConv.product_title,
+            product_price: activeConv.product_price,
+            min_discount_price: activeConv.default_discount_target,
+            seller_name: activeConv.other_name,
+            local_model: selectedLocalModel,
+          }),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success && json.data?.reply) {
+            replyText = json.data.reply;
+          }
+        }
+      } catch (e) {
+        // Fallback to client-side local NLU engine if API unreachable
+      }
+
+      if (!replyText) {
+        replyText = generateSellerReply(text, activeConv);
+      }
+
       setIsSellerTyping(false);
-      const replyText = generateSellerReply(text, activeConv);
       const sellerMsg: ChatMessage = {
         id: `seller-${Date.now()}`,
         sender_id: "seller-user",
@@ -688,6 +717,22 @@ function MessagesContent() {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                <div className="hidden lg:flex items-center gap-1.5 bg-indigo-50/80 border border-indigo-200 px-2.5 py-1 rounded-xl text-[11px] font-bold text-indigo-800">
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Local AI:</span>
+                  <select
+                    aria-label="เลือกโมเดล Local AI"
+                    value={selectedLocalModel}
+                    onChange={(e) => setSelectedLocalModel(e.target.value)}
+                    className="bg-transparent text-indigo-900 font-extrabold focus:outline-none cursor-pointer"
+                  >
+                    <option value="local-rag-nlu">Local RAG + NLU (Instant)</option>
+                    <option value="qwen2.5:0.5b">Ollama: Qwen 2.5 (0.5B Installed)</option>
+                    <option value="qwen2.5:3b">Ollama: Qwen 2.5 (3B Local)</option>
+                    <option value="scb10x/typhoon2-qwen2.5-3b-instruct">Ollama: Typhoon 2 (3B Thai)</option>
+                    <option value="llama3.2:3b">Ollama: Llama 3.2 (3B Local)</option>
+                  </select>
+                </div>
                 <button
                   type="button"
                   onClick={() => setIsOfferModalOpen(true)}
