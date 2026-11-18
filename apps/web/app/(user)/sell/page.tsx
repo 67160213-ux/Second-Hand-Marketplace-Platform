@@ -299,7 +299,7 @@ export default function SellPage() {
             is_prohibited: false,
             background_forensics: isDup
               ? dupDetails
-              : `Vision AI (${data.detection_method || "qwen2.5vl:7b"}): ผ่านการตรวจความปลอดภัย 8 หมวดหมู่ & ไม่พบรูปภาพซ้ำ${gradeLabel}`,
+              : `Vision AI (${data.provider || data.detection_method || "moondream"}): ผ่านการตรวจความปลอดภัย 8 หมวดหมู่ & ไม่พบรูปภาพซ้ำ${gradeLabel}`,
             authenticity_score: isDup ? 0.35 : 0.96,
             confidence_grade: isDup
               ? "Warning: Duplicate Image Detected"

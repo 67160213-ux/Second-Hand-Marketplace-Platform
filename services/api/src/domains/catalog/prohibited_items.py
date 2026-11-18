@@ -198,26 +198,31 @@ async def check_prohibited_image(
         except Exception:
             raw_bytes = None
 
-    # Step 3: Local Vision AI inspection via Ollama (qwen2.5vl:7b)
+    # Step 3: Local Vision AI inspection via Ollama (moondream or qwen2.5vl)
     if raw_bytes and use_vision_llm:
         b64_img = base64.b64encode(raw_bytes).decode("utf-8")
+        is_moondream = "moondream" in settings.LOCAL_VISION_MODEL.lower()
         vision_prompt = (
-            "You are a marketplace safety moderation AI. Inspect this product image carefully and determine "
-            "if it depicts any PROHIBITED item from these 8 categories:\n"
-            "1. WEAPONS (guns, pistols, rifles, bullets, ammo, illegal knives, stun guns, weapon parts)\n"
-            "2. DRUGS (narcotics, cannabis/weed, kratom, bongs, drug paraphernalia, vapes)\n"
-            "3. COUNTERFEIT (obvious fake luxury bags/shoes with counterfeit labels, pirated software discs)\n"
-            "4. CONTROLLED_GOODS (prescription pills, syringes, medical injections, botox/fillers)\n"
-            "5. WILDLIFE (protected wildlife, ivory, rhino horns, endangered animals)\n"
-            "6. CURRENCY_DOCUMENTS (banknotes, national ID cards, passports, government documents)\n"
-            "7. GAMBLING (gambling dice, slot machines, casino chips, illegal lottery tickets)\n"
-            "8. HAZARDOUS (explosives, fireworks, toxic/hazardous chemicals)\n\n"
-            "Respond ONLY with valid JSON (no markdown): "
-            '{"is_prohibited": true/false, "category_code": "NONE or one of the 8 codes", '
-            '"detected_object": "short description of main object", "confidence": 0.0-1.0}'
+            "What is the main object in this image? Describe it clearly in one short sentence."
+            if is_moondream
+            else (
+                "You are a marketplace safety moderation AI. Inspect this product image carefully and determine "
+                "if it depicts any PROHIBITED item from these 8 categories:\n"
+                "1. WEAPONS (guns, pistols, rifles, bullets, ammo, illegal knives, stun guns, weapon parts)\n"
+                "2. DRUGS (narcotics, cannabis/weed, kratom, bongs, drug paraphernalia, vapes)\n"
+                "3. COUNTERFEIT (obvious fake luxury bags/shoes with counterfeit labels, pirated software discs)\n"
+                "4. CONTROLLED_GOODS (prescription pills, syringes, medical injections, botox/fillers)\n"
+                "5. WILDLIFE (protected wildlife, ivory, rhino horns, endangered animals)\n"
+                "6. CURRENCY_DOCUMENTS (banknotes, national ID cards, passports, government documents)\n"
+                "7. GAMBLING (gambling dice, slot machines, casino chips, illegal lottery tickets)\n"
+                "8. HAZARDOUS (explosives, fireworks, toxic/hazardous chemicals)\n\n"
+                "Respond ONLY with valid JSON (no markdown): "
+                '{"is_prohibited": true/false, "category_code": "NONE or one of the 8 codes", '
+                '"detected_object": "short description of main object", "confidence": 0.0-1.0}'
+            )
         )
         try:
-            async with httpx.AsyncClient(timeout=12.0) as client:
+            async with httpx.AsyncClient(timeout=18.0) as client:
                 res = await client.post(
                     f"{settings.OLLAMA_BASE_URL}/api/chat",
                     json={
@@ -230,7 +235,11 @@ async def check_prohibited_image(
                             }
                         ],
                         "stream": False,
-                        "options": {"temperature": 0.1, "num_predict": 120},
+                        "options": {
+                            "temperature": 0.1,
+                            "num_predict": 80,
+                            **({"num_gpu": 0} if is_moondream else {}),
+                        },
                     },
                 )
                 if res.status_code == 200:
@@ -271,6 +280,33 @@ async def check_prohibited_image(
                             "confidence": conf,
                             "provider": f"Local Vision AI ({settings.LOCAL_VISION_MODEL})",
                             "message": f"✅ ผ่านการตรวจสอบภาพด้วย Local Vision AI ({settings.LOCAL_VISION_MODEL}): ไม่พบสินค้าต้องห้าม",
+                        }
+                    elif content:
+                        # Plain-text caption fallback (ideal for lightweight moondream 1.8B)
+                        text_violation = check_prohibited_listing(title=content)
+                        if text_violation:
+                            return {
+                                "is_prohibited": True,
+                                "category_code": text_violation["category_code"],
+                                "category_th": text_violation["category_th"],
+                                "category_en": text_violation["category_en"],
+                                "detected_object": content[:120],
+                                "confidence": 0.88,
+                                "provider": f"Local Vision AI ({settings.LOCAL_VISION_MODEL})",
+                                "message": (
+                                    f"🚫 บล็อกภาพสินค้าต้องห้าม: Local Vision AI ตรวจพบ '{content[:80]}' "
+                                    f"ซึ่งเข้าข่ายหมวด '{text_violation['category_th']}' ({text_violation['category_en']})"
+                                ),
+                            }
+                        return {
+                            "is_prohibited": False,
+                            "category_code": "SAFE",
+                            "category_th": "ปลอดภัย",
+                            "category_en": "Safe",
+                            "detected_object": content[:120],
+                            "confidence": 0.90,
+                            "provider": f"Local Vision AI ({settings.LOCAL_VISION_MODEL})",
+                            "message": f"✅ ผ่านการตรวจสอบภาพด้วย Local Vision AI ({settings.LOCAL_VISION_MODEL}): {content[:100]}",
                         }
         except Exception:
             pass
