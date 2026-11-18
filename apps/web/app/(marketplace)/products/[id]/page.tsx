@@ -155,6 +155,10 @@ export default function ProductDetailPage() {
             <img
               src={selectedImage || product.images?.[0]?.image_url}
               alt={product.title}
+              onError={(e) => {
+                (e.target as HTMLImageElement).src =
+                  "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=800&auto=format&fit=crop";
+              }}
               className="w-full h-full object-cover"
             />
             <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold text-slate-900 border border-slate-200 shadow-sm uppercase tracking-wider">
@@ -179,6 +183,10 @@ export default function ProductDetailPage() {
                   <img
                     src={img.thumbnail_url || img.image_url}
                     alt="Thumbnail"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src =
+                        "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=400&auto=format&fit=crop";
+                    }}
                     className="w-full h-full object-cover"
                   />
                 </button>

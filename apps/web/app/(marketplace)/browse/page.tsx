@@ -61,7 +61,7 @@ function BrowseContent() {
   const [searchQuery, setSearchQuery] = useState<string>(initialQuery);
   const [sortBy, setSortBy] = useState<string>("newest");
   const [isLoading, setIsLoading] = useState(false);
-  const [isCategoryExpanded, setIsCategoryExpanded] = useState(false);
+  const [isCategoryExpanded, setIsCategoryExpanded] = useState(true);
 
   // Sync if URL search param changes from outside (e.g. back/forward navigation)
   useEffect(() => {
@@ -261,6 +261,36 @@ function BrowseContent() {
           </button>
         </div>
       )}
+
+      {/* 24 Categories & 120+ Products Assurance Banner */}
+      <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="bg-white/20 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider">
+              Rich Marketplace Catalog
+            </span>
+            <span className="text-xs text-blue-100">
+              ⚡ 24 หมวดหมู่ • 120+ รายการพร้อมส่ง
+            </span>
+          </div>
+          <h2 className="text-lg sm:text-xl font-bold">
+            สินค้ามือสองของแท้ ตรวจสอบด้วยระบบ AI ครบทั้ง 24 หมวดหมู่
+          </h2>
+          <p className="text-xs text-blue-100">
+            ระบบคำนวณราคาประเมินกลาง AI Fair Price และรับประกันเงินไม่สูญหายด้วยระบบ Escrow Protection
+          </p>
+        </div>
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="bg-white/10 backdrop-blur-md px-3.5 py-2 rounded-xl text-center border border-white/20">
+            <div className="text-xl font-black">{categories.length}</div>
+            <div className="text-[10px] text-blue-100 uppercase font-semibold">หมวดหมู่</div>
+          </div>
+          <div className="bg-white/10 backdrop-blur-md px-3.5 py-2 rounded-xl text-center border border-white/20">
+            <div className="text-xl font-black">{products.length}</div>
+            <div className="text-[10px] text-blue-100 uppercase font-semibold">สินค้าพร้อมขาย</div>
+          </div>
+        </div>
+      </div>
 
       {/* Filter & Sorting Controls */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4.5 space-y-3.5 shadow-sm">

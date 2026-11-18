@@ -63,7 +63,9 @@ test.describe("Rich Marketplace Catalog (20+ Categories & 100+ Products)", () =>
     // Click "All Categories" to restore full 100+ items
     const allCatBtn = page.locator("button:has-text('All Categories')").first();
     await allCatBtn.click();
-    await expect(page.locator("a[href^='/products/']")).toHaveCount(await page.locator("a[href^='/products/']").count());
+    await expect(page.locator("text=พบสินค้า 121 รายการ").or(page.locator("text=121")).first()).toBeVisible({ timeout: 5000 });
+    const restoredCount = await page.locator("a[href^='/products/']").count();
+    expect(restoredCount).toBeGreaterThanOrEqual(100);
   });
 });
 

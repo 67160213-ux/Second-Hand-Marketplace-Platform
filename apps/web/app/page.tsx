@@ -86,6 +86,62 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* 24 Categories Showcase Section */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+              <span>หมวดหมู่สินค้ายอดนิยม</span>
+              <span className="text-xs bg-blue-100 text-blue-700 font-extrabold px-2.5 py-0.5 rounded-full">
+                24 หมวดหมู่ (120+ รายการ)
+              </span>
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500">
+              เลือกดูสินค้ามือสองคุณภาพดีจากผู้ขายที่ได้รับการยืนยันตัวตนทั่วประเทศไทย
+            </p>
+          </div>
+          <Link
+            href="/browse"
+            className="text-xs sm:text-sm font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 shrink-0"
+          >
+            ดูครบทั้ง 24 หมวดหมู่ <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+          {[
+            { name: "Electronics", nameTh: "อุปกรณ์ไอที", href: "/browse?category_id=a08837f0-97b2-40fe-b36a-01e4731e58d6", icon: "💻" },
+            { name: "Mobile & Tablets", nameTh: "มือถือ/แท็บเล็ต", href: "/browse?category_id=516bec0e-a891-4705-afe9-d1f4d34a2865", icon: "📱" },
+            { name: "Computers", nameTh: "โน้ตบุ๊ก/คอมฯ", href: "/browse?category_id=1946f1d7-74ad-4bed-96d5-cd48caa166c9", icon: "🖥️" },
+            { name: "Cameras", nameTh: "กล้องถ่ายภาพ", href: "/browse?category_id=933c99d1-5c79-4abc-af2c-400cf2c4b2dd", icon: "📷" },
+            { name: "Audio & Music", nameTh: "เครื่องเสียง/ดนตรี", href: "/browse?category_id=d0500e50-3e06-4a75-9db3-258238fcdb1c", icon: "🎧" },
+            { name: "Gaming", nameTh: "เครื่องเล่นเกม", href: "/browse?category_id=4882a12c-4d3d-4f10-b68d-47e3e819d316", icon: "🎮" },
+            { name: "Fashion", nameTh: "เสื้อผ้าแฟชั่น", href: "/browse?category_id=ec9f0809-9230-458d-b385-194cb340b677", icon: "👕" },
+            { name: "Watches & Luxury", nameTh: "นาฬิกาแบรนด์เนม", href: "/browse?category_id=c79868e8-9373-442e-8ac8-671582db01dc", icon: "⌚" },
+            { name: "Home & Furniture", nameTh: "เฟอร์นิเจอร์", href: "/browse?category_id=e48e4cf4-45aa-4b27-a01d-bb26d00d3624", icon: "🛋️" },
+            { name: "Vehicles & Parts", nameTh: "ยานยนต์/อะไหล่", href: "/browse?category_id=6c5fe4d2-9b78-47f8-af4b-9771a838899d", icon: "🚗" },
+            { name: "Sports & Fitness", nameTh: "อุปกรณ์กีฬา", href: "/browse?category_id=18d6ccfa-62f3-4158-8263-7843556300e3", icon: "🏸" },
+            { name: "Toys & Hobbies", nameTh: "ของเล่น/ฟิกเกอร์", href: "/browse?category_id=39bdd308-e6ee-461b-8048-a4af906fa51c", icon: "🧸" },
+          ].map((cat, idx) => (
+            <Link
+              key={idx}
+              href={cat.href}
+              className="bg-white border border-slate-200 hover:border-blue-500 hover:shadow-md transition-all duration-200 p-3 rounded-2xl flex items-center gap-2.5 group"
+            >
+              <span className="text-2xl group-hover:scale-110 transition">{cat.icon}</span>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-800 group-hover:text-blue-600 truncate transition">
+                  {cat.name}
+                </div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  {cat.nameTh}
+                </div>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       {/* Featured Catalog Discovery */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         <div className="flex items-center justify-between">
