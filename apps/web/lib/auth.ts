@@ -8,8 +8,6 @@ export interface AuthSessionData {
   refreshToken?: string;
   userId: string;
   roles: string[];
-  email?: string;
-  displayName?: string;
 }
 
 export function setAuthSession(data: AuthSessionData): void {
@@ -19,8 +17,6 @@ export function setAuthSession(data: AuthSessionData): void {
   localStorage.setItem("token", data.accessToken);
   localStorage.setItem("user_id", data.userId);
   localStorage.setItem("user_roles", JSON.stringify(data.roles));
-  if (data.email) localStorage.setItem("user_email", data.email);
-  if (data.displayName) localStorage.setItem("user_display_name", data.displayName);
 
   // 2. Cookie synchronization for Next.js Middleware route guards
   const primaryRole = data.roles.includes("ADMIN")
@@ -50,8 +46,6 @@ export function clearAuthSession(): void {
   localStorage.removeItem("token");
   localStorage.removeItem("user_id");
   localStorage.removeItem("user_roles");
-  localStorage.removeItem("user_email");
-  localStorage.removeItem("user_display_name");
 
   document.cookie = "token=; path=/; max-age=0; SameSite=Lax";
   document.cookie = "user_role=; path=/; max-age=0; SameSite=Lax";

@@ -68,11 +68,11 @@ export function Navbar() {
   useEffect(() => {
     const syncState = () => {
       try {
-        const token = localStorage.getItem("token");
-        const hasCookieToken =
-          typeof document !== "undefined" &&
-          document.cookie.split(";").some((c) => c.trim().startsWith("token=") && c.trim().length > 6);
-        setIsLoggedIn(Boolean(token || hasCookieToken));
+        const hasToken =
+          Boolean(localStorage.getItem("token")) ||
+          (typeof document !== "undefined" &&
+            document.cookie.split(";").some((c) => c.trim().startsWith("token=")));
+        setIsLoggedIn(hasToken);
 
         const cartRaw = localStorage.getItem("handtoyou_cart");
         if (cartRaw) {
@@ -101,6 +101,7 @@ export function Navbar() {
     window.addEventListener("handtoyou-wishlist-updated", syncState);
     window.addEventListener("handtoyou-auth-updated", syncState);
     window.addEventListener("storage", syncState);
+    window.addEventListener("focus", syncState);
 
     const handleClickOutside = (e: MouseEvent) => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
@@ -114,6 +115,7 @@ export function Navbar() {
       window.removeEventListener("handtoyou-wishlist-updated", syncState);
       window.removeEventListener("handtoyou-auth-updated", syncState);
       window.removeEventListener("storage", syncState);
+      window.removeEventListener("focus", syncState);
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, [pathname]);
@@ -304,7 +306,7 @@ export function Navbar() {
           <Link
             href="/profile"
             className="p-2 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-full transition relative"
-            title={isLoggedIn ? "My Profile (Signed In)" : "Profile"}
+            title={isLoggedIn ? "โปรไฟล์ของฉัน (เข้าสู่ระบบแล้ว)" : "Profile"}
           >
             <User className="w-5 h-5" />
             {isLoggedIn && (
@@ -312,20 +314,10 @@ export function Navbar() {
             )}
           </Link>
 
-          {isLoggedIn ? (
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 border border-rose-200 rounded-lg transition whitespace-nowrap shrink-0"
-              title="ออกจากระบบ (Sign Out)"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </button>
-          ) : (
+          {!isLoggedIn && (
             <Link
               href="/login"
-              className="hidden sm:inline-block text-xs font-bold text-slate-700 hover:text-blue-600 px-3 py-1.5 border border-slate-200 rounded-lg transition whitespace-nowrap shrink-0"
+              className="hidden sm:inline-block text-xs font-bold text-slate-700 hover:text-blue-600 px-3 py-1.5 border border-slate-200 rounded-lg transition"
             >
               Sign In
             </Link>
