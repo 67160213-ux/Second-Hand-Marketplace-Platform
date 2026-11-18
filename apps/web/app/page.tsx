@@ -1,51 +1,87 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Sparkles, Shield, ArrowRight, Zap, CheckCircle2 } from "lucide-react";
+import { Sparkles, ArrowRight, CheckCircle2 } from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
 import { HomeSearchBar } from "@/components/HomeSearchBar";
+import { API_URL } from "@/lib/api";
+
+const INITIAL_FEATURED = [
+  {
+    id: "3b71a508-967d-40d1-88ab-1c2afc2a3d3b",
+    title: "Apple iPhone 14 Pro Max 256GB Deep Purple (Like New)",
+    price: 26500,
+    originalPrice: 44900,
+    imageUrl: "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=600&auto=format&fit=crop",
+    conditionCode: "LIKE_NEW",
+    locationProvince: "Bangkok",
+    sellerRating: 4.9,
+  },
+  {
+    id: "442b0523-2f44-462f-9b9e-ce74f226c074",
+    title: "Apple iPhone 15 Pro 128GB Natural Titanium เครื่องศูนย์ไทย สภาพ 99%",
+    price: 31900,
+    originalPrice: 41900,
+    imageUrl: "https://images.unsplash.com/photo-1511707171634-5f897ff025a0?w=600&auto=format&fit=crop",
+    conditionCode: "LIKE_NEW",
+    locationProvince: "Bangkok",
+    sellerRating: 5.0,
+  },
+  {
+    id: "prod-sony-xm5",
+    title: "Sony WH-1000XM5 Wireless Noise-Cancelling Headphones",
+    price: 8900,
+    originalPrice: 14990,
+    imageUrl: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop",
+    conditionCode: "NEW",
+    locationProvince: "Chiang Mai",
+    sellerRating: 5.0,
+  },
+  {
+    id: "prod-macbook-m2",
+    title: "MacBook Air 13-inch (M2 Chip, 8GB, 256GB) Midnight",
+    price: 27900,
+    originalPrice: 34900,
+    imageUrl: "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=600&auto=format&fit=crop",
+    conditionCode: "LIKE_NEW",
+    locationProvince: "Bangkok",
+    sellerRating: 4.9,
+  },
+];
 
 export default function HomePage() {
-  const mockFeatured = [
-    {
-      id: "prod-1",
-      title: "Apple iPhone 14 Pro Max 256GB Deep Purple (Like New)",
-      price: 26500,
-      originalPrice: 44900,
-      imageUrl: "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=600&auto=format&fit=crop",
-      conditionCode: "LIKE_NEW",
-      locationProvince: "Bangkok",
-      sellerRating: 4.9,
-    },
-    {
-      id: "prod-2",
-      title: "Sony WH-1000XM5 Wireless Noise-Cancelling Headphones",
-      price: 8900,
-      originalPrice: 14990,
-      imageUrl: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop",
-      conditionCode: "NEW",
-      locationProvince: "Chiang Mai",
-      sellerRating: 5.0,
-    },
-    {
-      id: "prod-3",
-      title: "Fujifilm X-T4 Mirrorless Camera Body (Black)",
-      price: 34500,
-      originalPrice: 52900,
-      imageUrl: "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=600&auto=format&fit=crop",
-      conditionCode: "GOOD",
-      locationProvince: "Phuket",
-      sellerRating: 4.8,
-    },
-    {
-      id: "prod-4",
-      title: "MacBook Air 13-inch (M2 Chip, 8GB, 256GB) Midnight",
-      price: 27900,
-      originalPrice: 34900,
-      imageUrl: "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=600&auto=format&fit=crop",
-      conditionCode: "LIKE_NEW",
-      locationProvince: "Bangkok",
-      sellerRating: 4.9,
-    },
-  ];
+  const [featuredProducts, setFeaturedProducts] = useState<any[]>(INITIAL_FEATURED);
+
+  useEffect(() => {
+    async function loadRealFeatured() {
+      try {
+        const res = await fetch(`${API_URL}/products?limit=8`);
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success && Array.isArray(json.data) && json.data.length > 0) {
+            const mapped = json.data.slice(0, 8).map((item: any) => ({
+              id: item.id,
+              title: item.title,
+              price: Number(item.price),
+              originalPrice: item.original_price ? Number(item.original_price) : undefined,
+              imageUrl:
+                item.images?.[0]?.thumbnail_url ||
+                item.images?.[0]?.image_url ||
+                "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=600&auto=format&fit=crop",
+              conditionCode: item.condition_code || "LIKE_NEW",
+              locationProvince: item.location_province || "Bangkok",
+              sellerRating: item.seller_rating || 4.9,
+            }));
+            setFeaturedProducts(mapped);
+          }
+        }
+      } catch {
+        // Keep initial featured items if API is unreachable
+      }
+    }
+    loadRealFeatured();
+  }, []);
 
   return (
     <div className="space-y-12 pb-16">
@@ -162,7 +198,7 @@ export default function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {mockFeatured.map((item) => (
+          {featuredProducts.map((item) => (
             <ProductCard key={item.id} {...item} />
           ))}
         </div>

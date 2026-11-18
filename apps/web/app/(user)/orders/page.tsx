@@ -28,6 +28,23 @@ export default function OrdersPage() {
   const [trackingNumberInput, setTrackingNumberInput] = useState("THP994827104TH");
   const [carrierInput, setCarrierInput] = useState("THAILAND_POST");
 
+  // Buyer Review & Rating Modal state
+  const [reviewOrderId, setReviewOrderId] = useState<string | null>(null);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState<string>("สินค้าตรงปก สภาพสวยมาก จัดส่งไว แพ็คกันกระแทกอย่างดีครับ");
+  const [submittedReviews, setSubmittedReviews] = useState<Record<string, { rating: number; comment: string }>>({});
+
+  const handleSubmitReview = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewOrderId) return;
+    setSubmittedReviews((prev) => ({
+      ...prev,
+      [reviewOrderId]: { rating: reviewRating, comment: reviewComment },
+    }));
+    setActionMessage(`⭐ ขอบคุณสำหรับรีวิว ${reviewRating}/5 ดาว! คะแนนผู้ขายได้รับการอัปเดตเรียบร้อยแล้ว`);
+    setReviewOrderId(null);
+  };
+
   const loadOrders = async () => {
     setIsLoading(true);
     const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
@@ -74,7 +91,7 @@ export default function OrdersPage() {
               product_snapshot: {
                 title: "Apple iPhone 14 Pro Max 256GB Deep Purple",
                 image_url:
-                  "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=300&auto=format&fit=crop",
+                  "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=300&auto=format&fit=crop",
               },
             },
           ],
@@ -345,6 +362,10 @@ export default function OrdersPage() {
                       <img
                         src={product.image_url}
                         alt={product.title}
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).src =
+                            "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=300&auto=format&fit=crop";
+                        }}
                         className="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0"
                       />
                     )}
@@ -412,6 +433,28 @@ export default function OrdersPage() {
                     </>
                   )}
 
+                  {activeTab === "BUYER" && order.status === "COMPLETED" && (
+                    submittedReviews[order.id] ? (
+                      <div className="px-4 py-2 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold rounded-xl flex items-center gap-2">
+                        <span>{"★".repeat(submittedReviews[order.id].rating)} ({submittedReviews[order.id].rating}/5)</span>
+                        <span className="text-slate-600 font-medium truncate max-w-xs">
+                          &ldquo;{submittedReviews[order.id].comment}&rdquo;
+                        </span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReviewOrderId(order.id);
+                          setReviewRating(5);
+                        }}
+                        className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5"
+                      >
+                        <span>⭐ ให้คะแนนและรีวิวผู้ขาย (Write Review)</span>
+                      </button>
+                    )
+                  )}
+
                   {activeTab === "SELLER" && order.status === "PAID" && (
                     <button
                       onClick={() => setShippingOrderId(order.id)}
@@ -427,6 +470,91 @@ export default function OrdersPage() {
           })
         )}
       </div>
+
+      {/* Buyer Review & Rating Modal */}
+      {reviewOrderId && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSubmitReview}
+            className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4"
+          >
+            <div className="border-b border-slate-100 pb-3">
+              <h3 className="font-extrabold text-slate-900 text-base">
+                ⭐ ให้คะแนนและรีวิวผู้ขาย (Rate & Review Seller)
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                คะแนนรีวิวของคุณช่วยสร้างความเชื่อมั่นให้สังคมผู้ซื้อ-ขายมือสองบน 2HandToYou
+              </p>
+            </div>
+
+            <div className="space-y-2 text-center py-2">
+              <span className="text-xs font-bold text-slate-700 block">
+                ระดับความพึงพอใจ ({reviewRating} / 5 ดาว)
+              </span>
+              <div className="flex items-center justify-center gap-2">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setReviewRating(star)}
+                    className={`text-3xl transition transform hover:scale-110 ${
+                      star <= reviewRating ? "text-amber-400" : "text-slate-200"
+                    }`}
+                  >
+                    ★
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                "สินค้าตรงปก 100%",
+                "จัดส่งไวมาก แพ็คกันกระแทกดี",
+                "ผู้ขายคุยดี บริการประทับใจ",
+              ].map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => setReviewComment(tag)}
+                  className="px-2.5 py-1 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 text-[11px] font-semibold rounded-full transition"
+                >
+                  + {tag}
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                ความคิดเห็นเพิ่มเติม
+              </label>
+              <textarea
+                rows={3}
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="เขียนรีวิวสภาพสินค้าและการบริการของผู้ขาย..."
+              />
+            </div>
+
+            <div className="pt-2 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReviewOrderId(null)}
+                className="px-4 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-100 transition"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-sm transition"
+              >
+                ส่งรีวิวผู้ขาย
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Ship Order Modal */}
       {shippingOrderId && (

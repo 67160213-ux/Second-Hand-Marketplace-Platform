@@ -172,7 +172,7 @@ function MessagesContent() {
   const targetProductId = searchParams?.get("productId");
   const initialOffer = searchParams?.get("offer");
 
-  const [conversations] = useState<ConversationItem[]>(DEFAULT_CONVERSATIONS);
+  const [conversations, setConversations] = useState<ConversationItem[]>(DEFAULT_CONVERSATIONS);
   const [activeConvId, setActiveConvId] = useState<string>("conv-1");
   const [messagesMap, setMessagesMap] = useState<Record<string, ChatMessage[]>>(INITIAL_MESSAGES_MAP);
   const [inputContent, setInputContent] = useState("");
@@ -218,17 +218,66 @@ function MessagesContent() {
     }
   }, [messagesMap]);
 
-  // Handle URL productId query param
+  // Handle URL productId query param (including dynamically creating chat room for any catalog product)
   useEffect(() => {
-    if (targetProductId) {
-      const found = conversations.find(
-        (c) => c.product_id === targetProductId || c.id === targetProductId
-      );
-      if (found) {
-        setActiveConvId(found.id);
-      }
+    if (!targetProductId) return;
+    const found = conversations.find(
+      (c) => c.product_id === targetProductId || c.id === targetProductId
+    );
+    if (found) {
+      setActiveConvId(found.id);
+      return;
     }
-  }, [targetProductId, conversations]);
+
+    // Fetch product from API to create a dynamic conversation room
+    fetch(`${API_URL}/products/${targetProductId}`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.success && json.data) {
+          const p = json.data;
+          const newConvId = `conv-${p.id}`;
+          const priceNum = Number(p.price) || 10000;
+          const discountTarget = Math.round((priceNum * 0.91) / 100) * 100;
+          const newConv: ConversationItem = {
+            id: newConvId,
+            product_id: p.id,
+            product_title: p.title,
+            product_price: priceNum,
+            product_image_url:
+              p.images?.[0]?.thumbnail_url ||
+              p.images?.[0]?.image_url ||
+              "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=200&auto=format&fit=crop",
+            other_name: `${p.seller_display_name || "Somchai Tech"} (Seller)`,
+            latest_message: "สวัสดีครับ สินค้าพร้อมส่ง สอบถามหรือต่อรองราคาได้เลยครับ",
+            last_message_at: "Just now",
+            default_discount_target: discountTarget,
+          };
+
+          setConversations((prev) =>
+            prev.some((c) => c.id === newConvId) ? prev : [newConv, ...prev]
+          );
+          setMessagesMap((prev) => {
+            if (prev[newConvId]) return prev;
+            return {
+              ...prev,
+              [newConvId]: [
+                {
+                  id: `welcome-${Date.now()}`,
+                  sender_id: "seller-user",
+                  content: `สวัสดีครับ! ขอบคุณที่สนใจ **${p.title}** (ราคาตั้ง ฿${priceNum.toLocaleString()}) สามารถสอบถามสภาพสินค้า หรือกดปุ่ม Make an Offer เพื่อต่อรองราคาได้เลยครับ 😊`,
+                  created_at: new Date().toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                },
+              ],
+            };
+          });
+          setActiveConvId(newConvId);
+        }
+      })
+      .catch(() => {});
+  }, [targetProductId]);
 
   // Handle URL initialOffer query param
   useEffect(() => {
@@ -741,10 +790,14 @@ function MessagesContent() {
                   <TrendingDown className="w-3.5 h-3.5" />
                   <span>Make an Offer</span>
                 </button>
-                <span className="hidden sm:inline-flex px-2.5 py-1 bg-slate-100 text-slate-600 text-[11px] font-bold rounded-full border border-slate-200 items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                <Link
+                  href={`/checkout?productId=${activeConv.product_id}&price=${activeConv.product_price}`}
+                  title="คลิกเพื่อชำระเงินผ่านระบบคุ้มครองเงินตัวกลาง (2HandToYou Escrow Protection)"
+                  className="hidden sm:inline-flex px-2.5 py-1.5 bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 text-[11px] font-bold rounded-full border border-slate-200 hover:border-emerald-300 items-center gap-1 transition"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Escrow</span>
-                </span>
+                </Link>
               </div>
             </div>
           )}

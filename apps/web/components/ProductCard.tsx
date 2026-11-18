@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ShieldCheck, MapPin, Sparkles } from "lucide-react";
+import { ShieldCheck, MapPin, Heart } from "lucide-react";
 
 export interface ProductCardProps {
   id: string;
@@ -24,9 +25,64 @@ export function ProductCard({
   locationProvince,
   sellerRating = 4.8,
 }: ProductCardProps) {
-  const discount = originalPrice && originalPrice > price
-    ? Math.round(((originalPrice - price) / originalPrice) * 100)
-    : null;
+  const [isWishlisted, setIsWishlisted] = useState(false);
+
+  useEffect(() => {
+    const checkWishlist = () => {
+      try {
+        const raw = localStorage.getItem("handtoyou_wishlist");
+        if (raw) {
+          const list = JSON.parse(raw);
+          if (Array.isArray(list)) {
+            setIsWishlisted(list.some((item: any) => item.id === id));
+          }
+        }
+      } catch {
+        // ignore
+      }
+    };
+    checkWishlist();
+    window.addEventListener("handtoyou-wishlist-updated", checkWishlist);
+    return () =>
+      window.removeEventListener("handtoyou-wishlist-updated", checkWishlist);
+  }, [id]);
+
+  const toggleWishlist = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const raw = localStorage.getItem("handtoyou_wishlist");
+      const current: any[] = raw ? JSON.parse(raw) : [];
+      const exists = current.some((item) => item.id === id);
+      const updated = exists
+        ? current.filter((item) => item.id !== id)
+        : [
+            ...current,
+            {
+              id,
+              title,
+              price,
+              originalPrice,
+              imageUrl:
+                imageUrl ||
+                "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=600&auto=format&fit=crop",
+              conditionCode,
+              locationProvince,
+              sellerRating,
+            },
+          ];
+      localStorage.setItem("handtoyou_wishlist", JSON.stringify(updated));
+      setIsWishlisted(!exists);
+      window.dispatchEvent(new Event("handtoyou-wishlist-updated"));
+    } catch {
+      // ignore
+    }
+  };
+
+  const discount =
+    originalPrice && originalPrice > price
+      ? Math.round(((originalPrice - price) / originalPrice) * 100)
+      : null;
 
   return (
     <Link
@@ -61,6 +117,20 @@ export function ProductCard({
             -{discount}%
           </div>
         )}
+
+        {/* Wishlist Heart Toggle Button */}
+        <button
+          type="button"
+          onClick={toggleWishlist}
+          aria-label={isWishlisted ? "ลบออกจากรายการโปรด" : "เพิ่มลงรายการโปรด"}
+          className={`absolute bottom-3 right-3 w-8 h-8 rounded-full flex items-center justify-center shadow-md transition active:scale-90 ${
+            isWishlisted
+              ? "bg-rose-500 text-white"
+              : "bg-white/90 backdrop-blur-md text-slate-600 hover:text-rose-500"
+          }`}
+        >
+          <Heart className={`w-4 h-4 ${isWishlisted ? "fill-current" : ""}`} />
+        </button>
       </div>
 
       {/* Card Details */}

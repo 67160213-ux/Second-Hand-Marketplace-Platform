@@ -13,20 +13,35 @@ export default function CartPage() {
 
   useEffect(() => {
     async function loadCart() {
+      const defaultDemo = [
+        {
+          id: "c-item-1",
+          product_id: "3b71a508-967d-40d1-88ab-1c2afc2a3d3b",
+          product_title: "Apple iPhone 14 Pro Max 256GB Deep Purple (Like New)",
+          product_price: 26500,
+          product_image_url:
+            "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=300&auto=format&fit=crop",
+          seller_id: "seller-somchai",
+        },
+      ];
+
+      try {
+        const localRaw = localStorage.getItem("handtoyou_cart");
+        if (localRaw) {
+          const parsed = JSON.parse(localRaw);
+          if (Array.isArray(parsed)) {
+            setCartItems(parsed);
+            setIsLoading(false);
+            return;
+          }
+        }
+      } catch {
+        // ignore
+      }
+
       const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
       if (!token) {
-        // Fallback demo cart
-        setCartItems([
-          {
-            id: "c-item-1",
-            product_id: "demo-product",
-            product_title: "Apple iPhone 14 Pro Max 256GB Deep Purple (Like New)",
-            product_price: 26500,
-            product_image_url:
-              "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=300&auto=format&fit=crop",
-            seller_id: "seller-somchai",
-          },
-        ]);
+        setCartItems(defaultDemo);
         setIsLoading(false);
         return;
       }
@@ -36,11 +51,13 @@ export default function CartPage() {
           headers: { Authorization: `Bearer ${token}` },
         });
         const json = await res.json();
-        if (json.success && json.data?.items) {
+        if (json.success && json.data?.items && json.data.items.length > 0) {
           setCartItems(json.data.items);
+        } else {
+          setCartItems(defaultDemo);
         }
       } catch (err) {
-        // ignore
+        setCartItems(defaultDemo);
       } finally {
         setIsLoading(false);
       }
@@ -50,7 +67,14 @@ export default function CartPage() {
   }, []);
 
   const removeItem = async (itemId: string) => {
-    setCartItems(cartItems.filter((i) => i.id !== itemId));
+    const updated = cartItems.filter((i) => i.id !== itemId);
+    setCartItems(updated);
+    try {
+      localStorage.setItem("handtoyou_cart", JSON.stringify(updated));
+      window.dispatchEvent(new Event("handtoyou-cart-updated"));
+    } catch {
+      // ignore
+    }
     const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
     if (token) {
       try {
@@ -114,6 +138,10 @@ export default function CartPage() {
                       <img
                         src={item.product_image_url}
                         alt={item.product_title}
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).src =
+                            "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=300&auto=format&fit=crop";
+                        }}
                         className="w-full h-full object-cover"
                       />
                     ) : (

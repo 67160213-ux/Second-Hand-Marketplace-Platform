@@ -54,7 +54,7 @@ export default function AdminDashboardPage() {
         "New account created 1 hour ago",
       ],
       image_url:
-        "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=300&auto=format&fit=crop",
+        "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=300&auto=format&fit=crop",
       is_resolved: false,
     },
     {

@@ -2,7 +2,18 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { User, ShieldCheck, MapPin, Mail, Sparkles, CheckCircle, Package, ArrowRight } from "lucide-react";
+import {
+  ShieldCheck,
+  MapPin,
+  Mail,
+  Sparkles,
+  Package,
+  Heart,
+  Trash2,
+  PlusCircle,
+} from "lucide-react";
+import { ProductCard } from "@/components/ProductCard";
+import { API_URL } from "@/lib/api";
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<any>({
@@ -17,8 +28,71 @@ export default function ProfilePage() {
     is_verified: true,
   });
 
+  const [myListings, setMyListings] = useState<any[]>([]);
+  const [wishlistItems, setWishlistItems] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState<"LISTINGS" | "WISHLIST">("LISTINGS");
+
+  useEffect(() => {
+    // Load profile from API if authenticated
+    const token = localStorage.getItem("token");
+    if (token) {
+      fetch(`${API_URL}/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => res.json())
+        .then((json) => {
+          if (json.success && json.data) {
+            setProfile((prev: any) => ({
+              ...prev,
+              email: json.data.email || prev.email,
+              display_name:
+                json.data.display_name ||
+                json.data.email?.split("@")[0] ||
+                prev.display_name,
+            }));
+          }
+        })
+        .catch(() => {});
+    }
+
+    // Load Seller's Active Listings
+    fetch(`${API_URL}/products?limit=4`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.success && Array.isArray(json.data)) {
+          setMyListings(json.data.slice(0, 4));
+        }
+      })
+      .catch(() => {});
+
+    // Load Saved Wishlist from localStorage
+    const syncWishlist = () => {
+      try {
+        const raw = localStorage.getItem("handtoyou_wishlist");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setWishlistItems(parsed);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    };
+    syncWishlist();
+    window.addEventListener("handtoyou-wishlist-updated", syncWishlist);
+    return () =>
+      window.removeEventListener("handtoyou-wishlist-updated", syncWishlist);
+  }, []);
+
+  const clearWishlist = () => {
+    localStorage.setItem("handtoyou_wishlist", JSON.stringify([]));
+    setWishlistItems([]);
+    window.dispatchEvent(new Event("handtoyou-wishlist-updated"));
+  };
+
   return (
-    <div className="max-w-4xl mx-auto px-4 py-10 space-y-8">
+    <div className="max-w-6xl mx-auto px-4 py-10 space-y-8">
       {/* Profile Header Card */}
       <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-sm flex flex-col sm:flex-row items-center sm:items-start gap-6">
         <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-extrabold text-3xl flex items-center justify-center shadow-lg shadow-blue-500/20 shrink-0">
@@ -60,7 +134,7 @@ export default function ProfilePage() {
         </Link>
       </div>
 
-      {/* Tabs / Quick Actions */}
+      {/* Quick Actions */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Link
           href="/sell"
@@ -100,6 +174,106 @@ export default function ProfilePage() {
             Maintain your verified badge status and audit trail.
           </p>
         </Link>
+      </div>
+
+      {/* My Active Listings & Saved Wishlist Tabs */}
+      <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab("LISTINGS")}
+              className={`px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 ${
+                activeTab === "LISTINGS"
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              }`}
+            >
+              <Package className="w-4 h-4" />
+              <span>สินค้าที่ฉันลงขาย ({myListings.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("WISHLIST")}
+              className={`px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 ${
+                activeTab === "WISHLIST"
+                  ? "bg-rose-500 text-white shadow-sm"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              }`}
+            >
+              <Heart className="w-4 h-4" />
+              <span>รายการโปรดที่บันทึกไว้ ({wishlistItems.length})</span>
+            </button>
+          </div>
+
+          {activeTab === "LISTINGS" ? (
+            <Link
+              href="/sell"
+              className="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>ลงขายสินค้าใหม่</span>
+            </Link>
+          ) : (
+            wishlistItems.length > 0 && (
+              <button
+                type="button"
+                onClick={clearWishlist}
+                className="text-xs font-bold text-rose-600 hover:underline flex items-center gap-1"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>ล้างรายการโปรดทั้งหมด</span>
+              </button>
+            )
+          )}
+        </div>
+
+        {activeTab === "LISTINGS" ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {myListings.map((item) => (
+              <ProductCard
+                key={item.id}
+                id={item.id}
+                title={item.title}
+                price={Number(item.price)}
+                originalPrice={
+                  item.original_price ? Number(item.original_price) : undefined
+                }
+                imageUrl={
+                  item.images?.[0]?.thumbnail_url ||
+                  item.images?.[0]?.image_url ||
+                  "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=600&auto=format&fit=crop"
+                }
+                conditionCode={item.condition_code || "LIKE_NEW"}
+                locationProvince={item.location_province || "Bangkok"}
+                sellerRating={item.seller_rating || 4.95}
+              />
+            ))}
+          </div>
+        ) : wishlistItems.length === 0 ? (
+          <div className="py-12 text-center space-y-3">
+            <Heart className="w-10 h-10 text-slate-300 mx-auto" />
+            <h4 className="text-sm font-bold text-slate-800">
+              ยังไม่มีสินค้าในรายการโปรด
+            </h4>
+            <p className="text-xs text-slate-500">
+              กดปุ่มรูปหัวใจ ❤️ บนการ์ดสินค้าหรือในหน้าสินค้าเพื่อบันทึกเก็บไว้เปรียบเทียบราคา
+            </p>
+            <Link
+              href="/browse"
+              className="inline-block px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition"
+            >
+              เลือกชมสินค้าในแคตตาล็อก
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {wishlistItems.map((item) => (
+              <ProductCard key={item.id} {...item} />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

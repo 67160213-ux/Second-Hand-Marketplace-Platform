@@ -36,6 +36,70 @@ export default function ProductDetailPage() {
   const [similarProducts, setSimilarProducts] = useState<any[]>([]);
   const [recommendedProducts, setRecommendedProducts] = useState<any[]>([]);
   const [similarityFilter, setSimilarityFilter] = useState<"ALL" | "NAME" | "CATEGORY">("ALL");
+  const [addedToCartToast, setAddedToCartToast] = useState(false);
+  const [isWishlisted, setIsWishlisted] = useState(false);
+
+  const handleAddToCart = () => {
+    if (!product) return;
+    try {
+      const raw = localStorage.getItem("handtoyou_cart");
+      const current: any[] = raw ? JSON.parse(raw) : [];
+      const exists = current.some((i) => i.product_id === product.id);
+      if (!exists) {
+        current.push({
+          id: `cart-${Date.now()}`,
+          product_id: product.id,
+          product_title: product.title,
+          product_price: Number(product.price),
+          product_image_url:
+            product.images?.[0]?.thumbnail_url ||
+            product.images?.[0]?.image_url ||
+            "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=400&auto=format&fit=crop",
+          seller_id: product.seller_id || "seller-somchai",
+        });
+        localStorage.setItem("handtoyou_cart", JSON.stringify(current));
+        window.dispatchEvent(new Event("handtoyou-cart-updated"));
+      }
+      setAddedToCartToast(true);
+      setTimeout(() => setAddedToCartToast(false), 2500);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleToggleWishlist = () => {
+    if (!product) return;
+    try {
+      const raw = localStorage.getItem("handtoyou_wishlist");
+      const current: any[] = raw ? JSON.parse(raw) : [];
+      const exists = current.some((i) => i.id === product.id);
+      const updated = exists
+        ? current.filter((i) => i.id !== product.id)
+        : [
+            ...current,
+            {
+              id: product.id,
+              title: product.title,
+              price: Number(product.price),
+              originalPrice: product.original_price
+                ? Number(product.original_price)
+                : undefined,
+              imageUrl:
+                product.images?.[0]?.thumbnail_url ||
+                product.images?.[0]?.image_url ||
+                "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=400&auto=format&fit=crop",
+              conditionCode: product.condition_code || "LIKE_NEW",
+              locationProvince: product.location_province || "Bangkok",
+              sellerRating: product.seller_rating || 4.9,
+            },
+          ];
+      localStorage.setItem("handtoyou_wishlist", JSON.stringify(updated));
+      setIsWishlisted(!exists);
+      window.dispatchEvent(new Event("handtoyou-wishlist-updated"));
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     // Fetch product details from API or use high-fidelity fallback
@@ -76,9 +140,9 @@ export default function ProductDetailPage() {
         images: [
           {
             image_url:
-              "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=1000&auto=format&fit=crop",
+              "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=1000&auto=format&fit=crop",
             thumbnail_url:
-              "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=200&auto=format&fit=crop",
+              "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=200&auto=format&fit=crop",
           },
           {
             image_url:
@@ -484,6 +548,30 @@ export default function ProductDetailPage() {
                 <ShoppingBag className="w-5 h-5" />
                 <span>Buy Now (Escrow Protected)</span>
               </button>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleAddToCart}
+                  className="py-2.5 px-4 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold rounded-xl text-sm flex items-center justify-center gap-1.5 transition"
+                >
+                  <ShoppingBag className="w-4 h-4 text-blue-600" />
+                  <span>{addedToCartToast ? "✓ เพิ่มลงตะกร้าแล้ว" : "Add to Cart"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleWishlist}
+                  className={`py-2.5 px-4 border font-bold rounded-xl text-sm flex items-center justify-center gap-1.5 transition ${
+                    isWishlisted
+                      ? "bg-rose-50 border-rose-200 text-rose-600"
+                      : "bg-white border-slate-200 hover:border-rose-300 text-slate-700"
+                  }`}
+                >
+                  <Heart className={`w-4 h-4 ${isWishlisted ? "fill-current text-rose-500" : "text-rose-500"}`} />
+                  <span>{isWishlisted ? "Saved in Wishlist" : "Save Wishlist"}</span>
+                </button>
+              </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <button

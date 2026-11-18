@@ -1,11 +1,131 @@
 "use client";
 
+import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Sparkles, ShoppingCart, MessageSquare, Shield, User, Compass, Package, Search } from "lucide-react";
+import {
+  Sparkles,
+  ShoppingCart,
+  MessageSquare,
+  Shield,
+  User,
+  Compass,
+  Package,
+  Search,
+  Bell,
+  Heart,
+  LogOut,
+  CheckCircle2,
+} from "lucide-react";
+
+interface NotificationItem {
+  id: string;
+  title: string;
+  body: string;
+  href: string;
+  time: string;
+  unread: boolean;
+}
+
+const DEFAULT_NOTIFICATIONS: NotificationItem[] = [
+  {
+    id: "n-1",
+    title: "💬 ข้อความใหม่จาก Somchai Tech",
+    body: "ลดพิเศษให้เหลือ ฿24,000 ครับ กด Make an Offer ในแช็ตได้เลย",
+    href: "/messages",
+    time: "2 นาทีที่แล้ว",
+    unread: true,
+  },
+  {
+    id: "n-2",
+    title: "🚚 อัปเดตสถานะจัดส่งพัสดุ ORD-94A1F2B0",
+    body: "ผู้ขายแจ้งเลขพัสดุ THP994827104TH แล้ว เงินยังอยู่ในระบบ Escrow",
+    href: "/orders",
+    time: "1 ชั่วโมงที่แล้ว",
+    unread: true,
+  },
+  {
+    id: "n-3",
+    title: "✨ AI Price Intelligence อัปเดต",
+    body: "มีสินค้าใหม่ครบ 24 หมวดหมู่ 121 รายการพร้อมส่ง",
+    href: "/browse",
+    time: "วันนี้",
+    unread: false,
+  },
+];
 
 export function Navbar() {
   const router = useRouter();
+  const [cartCount, setCartCount] = useState(1);
+  const [wishlistCount, setWishlistCount] = useState(0);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(DEFAULT_NOTIFICATIONS);
+  const notifRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const syncState = () => {
+      try {
+        const token = localStorage.getItem("token");
+        setIsLoggedIn(Boolean(token));
+
+        const cartRaw = localStorage.getItem("handtoyou_cart");
+        if (cartRaw) {
+          const parsed = JSON.parse(cartRaw);
+          if (Array.isArray(parsed)) {
+            setCartCount(parsed.length);
+          }
+        } else {
+          setCartCount(1);
+        }
+
+        const wishRaw = localStorage.getItem("handtoyou_wishlist");
+        if (wishRaw) {
+          const parsedW = JSON.parse(wishRaw);
+          if (Array.isArray(parsedW)) {
+            setWishlistCount(parsedW.length);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    syncState();
+    window.addEventListener("handtoyou-cart-updated", syncState);
+    window.addEventListener("handtoyou-wishlist-updated", syncState);
+    window.addEventListener("handtoyou-auth-updated", syncState);
+    window.addEventListener("storage", syncState);
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setIsNotifOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      window.removeEventListener("handtoyou-cart-updated", syncState);
+      window.removeEventListener("handtoyou-wishlist-updated", syncState);
+      window.removeEventListener("handtoyou-auth-updated", syncState);
+      window.removeEventListener("storage", syncState);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
+  const unreadCount = notifications.filter((n) => n.unread).length;
+
+  const markAllRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+  };
+
+  const handleSignOut = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user_role");
+    setIsLoggedIn(false);
+    window.dispatchEvent(new Event("handtoyou-auth-updated"));
+    router.push("/");
+  };
 
   const handleNavSearch = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -51,7 +171,7 @@ export function Navbar() {
         </form>
 
         {/* Navigation Links */}
-        <nav className="hidden md:flex items-center gap-6 text-xs font-bold text-slate-600">
+        <nav className="hidden md:flex items-center gap-5 text-xs font-bold text-slate-600">
           <Link href="/browse" className="hover:text-blue-600 flex items-center gap-1 transition">
             <Compass className="w-4 h-4" />
             <span>Explore Catalog</span>
@@ -71,21 +191,111 @@ export function Navbar() {
         </nav>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <Link
             href="/sell"
-            className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold rounded-full shadow-sm shadow-blue-600/30 transition transform active:scale-95"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold rounded-full shadow-sm shadow-blue-600/30 transition transform active:scale-95"
           >
             <Sparkles className="w-4 h-4" />
-            <span>Sell with AI</span>
+            <span className="hidden sm:inline">Sell with AI</span>
           </Link>
 
+          {/* Notification Bell Dropdown */}
+          <div ref={notifRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsNotifOpen(!isNotifOpen)}
+              className="p-2 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-full transition relative"
+              title="Notifications"
+              aria-label="ศูนย์การแจ้งเตือน"
+            >
+              <Bell className="w-5 h-5" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-rose-500 text-white text-[10px] font-extrabold rounded-full flex items-center justify-center">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+
+            {isNotifOpen && (
+              <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden z-50">
+                <div className="p-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                    <Bell className="w-3.5 h-3.5 text-blue-600" />
+                    <span>การแจ้งเตือน ({unreadCount} ใหม่)</span>
+                  </span>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={markAllRead}
+                      className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1"
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>อ่านทั้งหมด</span>
+                    </button>
+                  )}
+                </div>
+                <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                  {notifications.map((n) => (
+                    <Link
+                      key={n.id}
+                      href={n.href}
+                      onClick={() => {
+                        setIsNotifOpen(false);
+                        setNotifications((prev) =>
+                          prev.map((item) =>
+                            item.id === n.id ? { ...item, unread: false } : item
+                          )
+                        );
+                      }}
+                      className={`block p-3 hover:bg-slate-50 transition ${
+                        n.unread ? "bg-blue-50/40" : ""
+                      }`}
+                    >
+                      <div className="flex justify-between items-start gap-2">
+                        <span className="text-xs font-bold text-slate-900">
+                          {n.title}
+                        </span>
+                        <span className="text-[10px] text-slate-400 shrink-0">
+                          {n.time}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">
+                        {n.body}
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Wishlist Shortcut */}
+          <Link
+            href="/profile"
+            className="hidden sm:flex p-2 text-slate-600 hover:text-rose-500 hover:bg-slate-100 rounded-full transition relative"
+            title="Saved Wishlist"
+          >
+            <Heart className="w-5 h-5" />
+            {wishlistCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-rose-500 text-white text-[10px] font-extrabold rounded-full flex items-center justify-center">
+                {wishlistCount}
+              </span>
+            )}
+          </Link>
+
+          {/* Cart Shortcut with Count Badge */}
           <Link
             href="/cart"
             className="p-2 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-full transition relative"
             title="Cart"
           >
             <ShoppingCart className="w-5 h-5" />
+            {cartCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-blue-600 text-white text-[10px] font-extrabold rounded-full flex items-center justify-center">
+                {cartCount}
+              </span>
+            )}
           </Link>
 
           <Link
@@ -96,12 +306,24 @@ export function Navbar() {
             <User className="w-5 h-5" />
           </Link>
 
-          <Link
-            href="/login"
-            className="hidden sm:inline-block text-xs font-bold text-slate-700 hover:text-blue-600 px-3 py-1.5 border border-slate-200 rounded-lg transition"
-          >
-            Sign In
-          </Link>
+          {isLoggedIn ? (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 border border-rose-200 rounded-lg transition"
+              title="Sign Out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              className="hidden sm:inline-block text-xs font-bold text-slate-700 hover:text-blue-600 px-3 py-1.5 border border-slate-200 rounded-lg transition"
+            >
+              Sign In
+            </Link>
+          )}
         </div>
       </div>
     </header>
