@@ -11,11 +11,16 @@ import {
   Heart,
   Trash2,
   PlusCircle,
+  Lock,
+  LogIn,
 } from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
 import { API_URL } from "@/lib/api";
+import { setAuthSession } from "@/lib/auth";
 
 export default function ProfilePage() {
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
+  const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
   const [profile, setProfile] = useState<any>({
     display_name: "Somchai Tech Shop",
     email: "seller.somchai@example.com",
@@ -33,27 +38,46 @@ export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState<"LISTINGS" | "WISHLIST">("LISTINGS");
 
   useEffect(() => {
-    // Load profile from API if authenticated
-    const token = localStorage.getItem("token");
-    if (token) {
-      fetch(`${API_URL}/auth/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-        .then((res) => res.json())
-        .then((json) => {
-          if (json.success && json.data) {
-            setProfile((prev: any) => ({
-              ...prev,
-              email: json.data.email || prev.email,
-              display_name:
-                json.data.display_name ||
-                json.data.email?.split("@")[0] ||
-                prev.display_name,
-            }));
-          }
+    const syncAuthAndProfile = () => {
+      const token = localStorage.getItem("token");
+      const savedEmail = localStorage.getItem("user_email");
+      setIsLoggedIn(Boolean(token));
+      setIsCheckingAuth(false);
+
+      if (savedEmail) {
+        setProfile((prev: any) => ({
+          ...prev,
+          email: savedEmail,
+          display_name:
+            savedEmail === "seller.somchai@example.com"
+              ? "Somchai Tech Shop"
+              : savedEmail.split("@")[0],
+        }));
+      }
+
+      if (token) {
+        fetch(`${API_URL}/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
         })
-        .catch(() => {});
-    }
+          .then((res) => res.json())
+          .then((json) => {
+            if (json.success && json.data) {
+              setProfile((prev: any) => ({
+                ...prev,
+                email: json.data.email || prev.email,
+                display_name:
+                  json.data.display_name ||
+                  json.data.email?.split("@")[0] ||
+                  prev.display_name,
+              }));
+            }
+          })
+          .catch(() => {});
+      }
+    };
+
+    syncAuthAndProfile();
+    window.addEventListener("handtoyou-auth-updated", syncAuthAndProfile);
 
     // Load Seller's Active Listings
     fetch(`${API_URL}/products?limit=4`)
@@ -81,15 +105,72 @@ export default function ProfilePage() {
     };
     syncWishlist();
     window.addEventListener("handtoyou-wishlist-updated", syncWishlist);
-    return () =>
+    return () => {
+      window.removeEventListener("handtoyou-auth-updated", syncAuthAndProfile);
       window.removeEventListener("handtoyou-wishlist-updated", syncWishlist);
+    };
   }, []);
+
+  const handleQuickDemoLogin = () => {
+    setAuthSession({
+      accessToken: `demo-session-${Date.now()}`,
+      userId: "09e08951-c7a6-4f33-a85d-272b6b407f56",
+      roles: ["SELLER", "BUYER"],
+      email: "seller.somchai@example.com",
+      displayName: "Somchai Tech Shop",
+    });
+    setIsLoggedIn(true);
+  };
 
   const clearWishlist = () => {
     localStorage.setItem("handtoyou_wishlist", JSON.stringify([]));
     setWishlistItems([]);
     window.dispatchEvent(new Event("handtoyou-wishlist-updated"));
   };
+
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center text-sm text-slate-500">
+        กำลังตรวจสอบสถานะบัญชี...
+      </div>
+    );
+  }
+
+  if (!isLoggedIn) {
+    return (
+      <div className="min-h-[75vh] flex items-center justify-center px-4 py-12">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-3xl p-8 shadow-xl text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto shadow-md shadow-blue-500/20">
+            <Lock className="w-8 h-8" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-2xl font-extrabold text-slate-900">
+              กรุณาเข้าสู่ระบบเพื่อดูโปรไฟล์
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500">
+              เข้าสู่ระบบเพื่อจัดการรายการสินค้าที่ลงขาย รายการโปรดที่บันทึกไว้ และการยืนยันตัวตน KYC
+            </p>
+          </div>
+          <div className="space-y-2.5 pt-2">
+            <Link
+              href="/login?redirect=/profile"
+              className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl shadow-md flex items-center justify-center gap-2 transition"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>เข้าสู่ระบบ (Sign In)</span>
+            </Link>
+            <button
+              type="button"
+              onClick={handleQuickDemoLogin}
+              className="w-full py-2.5 px-4 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-xl transition"
+            >
+              ⚡ ทดสอบด่วน: เข้าสู่ระบบในชื่อ Somchai Tech Shop
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-10 space-y-8">

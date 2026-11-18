@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
+import { clearAuthSession } from "@/lib/auth";
 import {
   Sparkles,
   ShoppingCart,
@@ -56,6 +57,7 @@ const DEFAULT_NOTIFICATIONS: NotificationItem[] = [
 
 export function Navbar() {
   const router = useRouter();
+  const pathname = usePathname();
   const [cartCount, setCartCount] = useState(1);
   const [wishlistCount, setWishlistCount] = useState(0);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -67,7 +69,10 @@ export function Navbar() {
     const syncState = () => {
       try {
         const token = localStorage.getItem("token");
-        setIsLoggedIn(Boolean(token));
+        const hasCookieToken =
+          typeof document !== "undefined" &&
+          document.cookie.split(";").some((c) => c.trim().startsWith("token=") && c.trim().length > 6);
+        setIsLoggedIn(Boolean(token || hasCookieToken));
 
         const cartRaw = localStorage.getItem("handtoyou_cart");
         if (cartRaw) {
@@ -111,7 +116,7 @@ export function Navbar() {
       window.removeEventListener("storage", syncState);
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, []);
+  }, [pathname]);
 
   const unreadCount = notifications.filter((n) => n.unread).length;
 
@@ -120,10 +125,8 @@ export function Navbar() {
   };
 
   const handleSignOut = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user_role");
+    clearAuthSession();
     setIsLoggedIn(false);
-    window.dispatchEvent(new Event("handtoyou-auth-updated"));
     router.push("/");
   };
 
@@ -300,18 +303,21 @@ export function Navbar() {
 
           <Link
             href="/profile"
-            className="p-2 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-full transition"
-            title="Profile"
+            className="p-2 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-full transition relative"
+            title={isLoggedIn ? "My Profile (Signed In)" : "Profile"}
           >
             <User className="w-5 h-5" />
+            {isLoggedIn && (
+              <span className="absolute bottom-1 right-1 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full" />
+            )}
           </Link>
 
           {isLoggedIn ? (
             <button
               type="button"
               onClick={handleSignOut}
-              className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 border border-rose-200 rounded-lg transition"
-              title="Sign Out"
+              className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 border border-rose-200 rounded-lg transition whitespace-nowrap shrink-0"
+              title="ออกจากระบบ (Sign Out)"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign Out</span>
@@ -319,7 +325,7 @@ export function Navbar() {
           ) : (
             <Link
               href="/login"
-              className="hidden sm:inline-block text-xs font-bold text-slate-700 hover:text-blue-600 px-3 py-1.5 border border-slate-200 rounded-lg transition"
+              className="hidden sm:inline-block text-xs font-bold text-slate-700 hover:text-blue-600 px-3 py-1.5 border border-slate-200 rounded-lg transition whitespace-nowrap shrink-0"
             >
               Sign In
             </Link>

@@ -26,5 +26,9 @@ test.describe("Security & Admin Route Guard Flow", () => {
     await quickLoginBtn.click();
 
     await expect(page.locator("text=Create Product Listing")).toBeVisible({ timeout: 5000 });
+
+    // Verify that the "Sign In" button in the Navbar disappears after signing in
+    await expect(page.locator("header a[href='/login']")).toBeHidden();
+    await expect(page.locator("header button:has-text('Sign Out')")).toBeVisible();
   });
 });
