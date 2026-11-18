@@ -166,6 +166,31 @@ class CatalogService:
         if not cond:
             raise NotFoundException("ProductCondition", data.condition_id)
 
+        # Fraud & Price Anomaly Detection (Flag suspiciously underpriced or scam-patterned listings for Moderator review)
+        initial_status = "ACTIVE"
+        from services.api.src.domains.ai.providers.local import LocalDeterministicAIProvider
+
+        cat_prices_res = await db.execute(
+            select(Product.price)
+            .where(Product.category_id == data.category_id, Product.status == "ACTIVE")
+            .limit(30)
+        )
+        cat_prices = [float(p) for p in cat_prices_res.scalars().all()]
+        is_price_anomaly = False
+        if len(cat_prices) >= 3:
+            avg_cat_price = sum(cat_prices) / len(cat_prices)
+            if avg_cat_price > 500 and float(data.price) < avg_cat_price * 0.25:
+                is_price_anomaly = True
+
+        fraud_res = await LocalDeterministicAIProvider().evaluate_fraud_risk(
+            title=data.title,
+            description=data.description,
+            price=float(data.price),
+            user_age_days=30,
+        )
+        if fraud_res.risk_score >= 0.7 or is_price_anomaly:
+            initial_status = "PENDING_REVIEW"
+
         product = Product(
             seller_id=seller.id,
             category_id=data.category_id,
@@ -174,7 +199,7 @@ class CatalogService:
             description=data.description,
             price=data.price,
             original_price=data.original_price,
-            status="ACTIVE",
+            status=initial_status,
             location_province=data.location_province,
             location_district=data.location_district,
             is_negotiable=data.is_negotiable,

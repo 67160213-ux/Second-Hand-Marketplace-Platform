@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Sparkles, ArrowRight, CheckCircle2 } from "lucide-react";
+import { Sparkles, ArrowRight, CheckCircle2, Bell } from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
 import { HomeSearchBar } from "@/components/HomeSearchBar";
 import { API_URL } from "@/lib/api";
@@ -52,6 +52,9 @@ const INITIAL_FEATURED = [
 
 export default function HomePage() {
   const [featuredProducts, setFeaturedProducts] = useState<any[]>(INITIAL_FEATURED);
+  const [recommendedProducts, setRecommendedProducts] = useState<any[]>([]);
+  const [recAlert, setRecAlert] = useState<string | null>(null);
+  const [recSignals, setRecSignals] = useState<string[]>([]);
 
   useEffect(() => {
     async function loadRealFeatured() {
@@ -80,7 +83,46 @@ export default function HomePage() {
         // Keep initial featured items if API is unreachable
       }
     }
+    async function loadPersonalizedRecommendations() {
+      try {
+        const viewed = typeof window !== "undefined" ? localStorage.getItem("2hand_viewed_ids") || "" : "";
+        const keywords = typeof window !== "undefined" ? localStorage.getItem("2hand_search_keywords") || "" : "";
+        const cats = typeof window !== "undefined" ? localStorage.getItem("2hand_pref_categories") || "" : "";
+        const params = new URLSearchParams({ limit: "4" });
+        if (viewed) params.set("viewed_ids", viewed);
+        if (keywords) params.set("keywords", keywords);
+        if (cats) params.set("categories", cats);
+
+        const res = await fetch(`${API_URL}/ai/recommendations?${params.toString()}`);
+        if (res.ok) {
+          const json = await res.json();
+          const data = json.data;
+          if (data?.items?.length) {
+            setRecommendedProducts(
+              data.items.map((p: any) => ({
+                id: p.id,
+                title: p.title,
+                price: p.price,
+                originalPrice: p.original_price,
+                imageUrl: p.thumbnail_url || INITIAL_FEATURED[0].imageUrl,
+                conditionCode: p.condition_code || "GOOD",
+                locationProvince: p.location_province || "Bangkok",
+                sellerRating: 4.9,
+                matchReason: p.match_reason,
+                similarityScore: p.similarity_score,
+                isNewArrival: p.is_new_arrival,
+              }))
+            );
+            setRecAlert(data.new_arrivals_alert || null);
+            setRecSignals(data.signals_used || []);
+          }
+        }
+      } catch {
+        // Ignore if AI recommendation service is warming up
+      }
+    }
     loadRealFeatured();
+    loadPersonalizedRecommendations();
   }, []);
 
   return (
@@ -177,6 +219,50 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      {/* Personalized AI Recommendations */}
+      {recommendedProducts.length > 0 && (
+        <section
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5"
+          data-testid="personalized-recommendations"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+                  🎯 AI แนะนำสำหรับคุณ (Personalized For You)
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700">
+                  ML Similarity
+                </span>
+              </div>
+              <p className="text-sm text-slate-500">
+                วิเคราะห์จาก: {recSignals.join(" • ")}
+              </p>
+            </div>
+            {recAlert && (
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                <Bell className="w-3.5 h-3.5 text-amber-600" />
+                <span>{recAlert}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {recommendedProducts.map((item) => (
+              <div key={`rec-${item.id}`} className="space-y-1.5">
+                <ProductCard {...item} />
+                <div className="px-2 py-1 rounded-lg bg-indigo-50/70 border border-indigo-100 flex items-center justify-between gap-2 text-[11px] text-indigo-800">
+                  <span className="truncate font-medium">{item.matchReason}</span>
+                  <span className="font-bold shrink-0">
+                    {Math.round((item.similarityScore || 0.8) * 100)}% Match
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Featured Catalog Discovery */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">

@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   Smartphone,
   Tag,
+  Languages,
 } from "lucide-react";
 import { API_URL, WS_URL } from "@/lib/api";
 
@@ -182,6 +183,40 @@ function MessagesContent() {
   const [isOfferModalOpen, setIsOfferModalOpen] = useState(false);
   const [customOfferPrice, setCustomOfferPrice] = useState(initialOffer || "24000");
   const [selectedLocalModel, setSelectedLocalModel] = useState<string>("local-rag-nlu");
+  const [translatedMessages, setTranslatedMessages] = useState<Record<string, string>>({});
+  const [translatingId, setTranslatingId] = useState<string | null>(null);
+
+  const handleTranslateMessage = async (msgId: string, text: string) => {
+    if (translatedMessages[msgId]) {
+      setTranslatedMessages((prev) => {
+        const next = { ...prev };
+        delete next[msgId];
+        return next;
+      });
+      return;
+    }
+    setTranslatingId(msgId);
+    try {
+      const hasThai = /[\u0E00-\u0E7F]/.test(text);
+      const targetLang = hasThai ? "en" : "th";
+      const res = await fetch(`${API_URL}/ai/translate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, target_lang: targetLang }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const translated = json.data?.translated_text || "";
+        if (translated) {
+          setTranslatedMessages((prev) => ({ ...prev, [msgId]: translated }));
+        }
+      }
+    } catch {
+      // ignore translation network error
+    } finally {
+      setTranslatingId(null);
+    }
+  };
 
   const [wsState, setWsState] = useState<"connected" | "connecting" | "offline">("connecting");
 
@@ -883,11 +918,38 @@ function MessagesContent() {
                         : "bg-white border border-slate-200 text-slate-800 rounded-bl-xs"
                     } ${msg.is_flagged_scam ? "border-rose-400 bg-rose-50 text-rose-900 font-medium" : ""}`}
                   >
-                    {msg.content}
+                    <div>{msg.content}</div>
+                    {translatedMessages[msg.id] && (
+                      <div
+                        className={`mt-1.5 pt-1.5 border-t text-xs italic ${
+                          isMe
+                            ? "border-blue-400/50 text-blue-50"
+                            : "border-slate-200 text-indigo-700"
+                        }`}
+                      >
+                        🌐 {translatedMessages[msg.id]}
+                      </div>
+                    )}
                   </div>
-                  <span className="text-[10px] text-slate-400 px-1 mt-0.5">
-                    {msg.created_at}
-                  </span>
+                  <div className="flex items-center gap-2 px-1 mt-0.5">
+                    <span className="text-[10px] text-slate-400">{msg.created_at}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleTranslateMessage(msg.id, msg.content)}
+                      disabled={translatingId === msg.id}
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 transition"
+                      title="แปลภาษาข้อความอัตโนมัติ (TH ↔ EN)"
+                    >
+                      <Languages className="w-3 h-3" />
+                      <span>
+                        {translatingId === msg.id
+                          ? "กำลังแปล..."
+                          : translatedMessages[msg.id]
+                          ? "ซ่อนคำแปล"
+                          : "แปลภาษา"}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               );
             })}

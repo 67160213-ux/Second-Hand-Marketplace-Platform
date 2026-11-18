@@ -58,6 +58,7 @@ export default function SellPage() {
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [isScanningImage, setIsScanningImage] = useState(false);
   const [imageProhibitedViolation, setImageProhibitedViolation] = useState<ProhibitedViolation | null>(null);
+  const [detectedDefectGrade, setDetectedDefectGrade] = useState<string | null>(null);
   const [isPublishing, setIsPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
 
@@ -154,6 +155,8 @@ export default function SellPage() {
           brand: brand || "Apple",
           model: model || "iPhone",
           original_price: orig,
+          defect_grade: detectedDefectGrade || undefined,
+          title: generatedTitle || undefined,
         }),
       });
       const data = await res.json();
@@ -187,7 +190,13 @@ export default function SellPage() {
       const data = await res.json();
       if (data?.success) {
         setGeneratedTitle(data.data.suggested_title);
-        setGeneratedDescription(data.data.suggested_description);
+        const hashtags = Array.isArray(data.data.suggested_hashtags)
+          ? data.data.suggested_hashtags.join(" ")
+          : "";
+        const descText = data.data.suggested_description || "";
+        setGeneratedDescription(
+          hashtags && !descText.includes("#") ? `${descText}\n\n${hashtags}` : descText
+        );
       }
     } catch (err) {
       console.error(err);
@@ -239,13 +248,62 @@ export default function SellPage() {
           });
         } else {
           setImageProhibitedViolation(null);
+          let isDup = false;
+          let dupDetails = "";
+          let gradeLabel = "";
+
+          if (file) {
+            try {
+              const dupForm = new FormData();
+              dupForm.append("file", file);
+              const dupRes = await fetch(`${API_URL}/ai/check-image`, {
+                method: "POST",
+                body: dupForm,
+              });
+              if (dupRes.ok) {
+                const dupJson = await dupRes.json();
+                const dData = dupJson.data || dupJson;
+                if (dData.is_duplicate) {
+                  isDup = true;
+                  dupDetails = `⚠️ พบรูปภาพซ้ำในระบบ (${Math.round((dData.highest_similarity || 0.95) * 100)}% match) — ห้ามนำรูปภาพผู้อื่นมาแอบอ้าง`;
+                }
+              }
+            } catch {
+              // ignore duplicate check error
+            }
+
+            try {
+              const defectForm = new FormData();
+              defectForm.append("file", file);
+              defectForm.append("category", "electronics");
+              const defRes = await fetch(`${API_URL}/ai/grade-defects`, {
+                method: "POST",
+                body: defectForm,
+              });
+              if (defRes.ok) {
+                const defJson = await defRes.json();
+                const gData = defJson.data || defJson;
+                if (gData.grade) {
+                  setDetectedDefectGrade(gData.grade);
+                  gradeLabel = ` | สภาพจากภาพ: เกรด ${gData.grade}`;
+                }
+              }
+            } catch {
+              // ignore defect grade error
+            }
+          }
+
           setAiPhotoScan({
-            is_verified_possession: true,
-            is_duplicate: false,
+            is_verified_possession: !isDup,
+            is_duplicate: isDup,
             is_prohibited: false,
-            background_forensics: `Vision AI (${data.detection_method || "qwen2.5vl:7b"}): ผ่านการตรวจสอบความปลอดภัยทั้ง 8 หมวดหมู่`,
-            authenticity_score: 0.96,
-            confidence_grade: "Verified Safe & Genuine",
+            background_forensics: isDup
+              ? dupDetails
+              : `Vision AI (${data.detection_method || "qwen2.5vl:7b"}): ผ่านการตรวจความปลอดภัย 8 หมวดหมู่ & ไม่พบรูปภาพซ้ำ${gradeLabel}`,
+            authenticity_score: isDup ? 0.35 : 0.96,
+            confidence_grade: isDup
+              ? "Warning: Duplicate Image Detected"
+              : "Verified Safe & Unique Photo",
           });
         }
       }

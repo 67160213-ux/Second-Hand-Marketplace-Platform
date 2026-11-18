@@ -38,6 +38,38 @@ export default function ProductDetailPage() {
   const [similarityFilter, setSimilarityFilter] = useState<"ALL" | "NAME" | "CATEGORY">("ALL");
   const [addedToCartToast, setAddedToCartToast] = useState(false);
   const [isWishlisted, setIsWishlisted] = useState(false);
+  const [translatedDesc, setTranslatedDesc] = useState<string | null>(null);
+  const [isTranslatingDesc, setIsTranslatingDesc] = useState(false);
+
+  const handleTranslateDescription = async () => {
+    if (translatedDesc) {
+      setTranslatedDesc(null);
+      return;
+    }
+    if (!product?.description) return;
+    setIsTranslatingDesc(true);
+    try {
+      const hasThai = /[\u0E00-\u0E7F]/.test(product.description);
+      const res = await fetch(`${API_URL}/ai/translate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: product.description,
+          target_lang: hasThai ? "en" : "th",
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.data?.translated_text) {
+          setTranslatedDesc(json.data.translated_text);
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      setIsTranslatingDesc(false);
+    }
+  };
 
   const handleAddToCart = () => {
     if (!product) return;
@@ -110,6 +142,24 @@ export default function ProductDetailPage() {
           const json = await res.json();
           if (json.success && json.data) {
             setProduct(json.data);
+            if (typeof window !== "undefined") {
+              try {
+                const prevViewed = (localStorage.getItem("2hand_viewed_ids") || "")
+                  .split(",")
+                  .filter(Boolean);
+                const nextViewed = Array.from(new Set([json.data.id, ...prevViewed])).slice(0, 12);
+                localStorage.setItem("2hand_viewed_ids", nextViewed.join(","));
+                if (json.data.category_id) {
+                  const prevCats = (localStorage.getItem("2hand_pref_categories") || "")
+                    .split(",")
+                    .filter(Boolean);
+                  const nextCats = Array.from(new Set([json.data.category_id, ...prevCats])).slice(0, 6);
+                  localStorage.setItem("2hand_pref_categories", nextCats.join(","));
+                }
+              } catch {
+                // ignore storage error
+              }
+            }
             if (json.data.images && json.data.images.length > 0) {
               setSelectedImage(json.data.images[0].image_url);
             }
@@ -628,9 +678,26 @@ export default function ProductDetailPage() {
 
       {/* Description & Technical Attributes Section */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
-        <h2 className="text-xl font-bold text-slate-900 border-b border-slate-100 pb-4">
-          Product Description & Specifications
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <h2 className="text-xl font-bold text-slate-900">
+            Product Description & Specifications
+          </h2>
+          <button
+            type="button"
+            onClick={handleTranslateDescription}
+            disabled={isTranslatingDesc}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition border border-indigo-200"
+          >
+            <span>🌐</span>
+            <span>
+              {isTranslatingDesc
+                ? "กำลังแปลภาษา..."
+                : translatedDesc
+                ? "แสดงภาษาต้นฉบับ"
+                : "แปลรายละเอียด (TH ↔ EN)"}
+            </span>
+          </button>
+        </div>
 
         {/* Specifications Pills */}
         {product.attributes && product.attributes.length > 0 && (
@@ -653,7 +720,7 @@ export default function ProductDetailPage() {
 
         {/* Formatted Description */}
         <div className="text-sm text-slate-700 leading-relaxed whitespace-pre-line space-y-3">
-          {product.description}
+          {translatedDesc || product.description}
         </div>
       </div>
 
