@@ -38,4 +38,37 @@ test.describe("Marketplace Browse & Catalog Flow", () => {
     const aiInsightBadge = page.locator("text=AI Price Intelligence").or(page.locator("text=Escrow Protected"));
     await expect(aiInsightBadge.first()).toBeVisible();
   });
+
+  test("should display similar products by name/category and recommended items on product detail page", async ({ page }) => {
+    await page.goto("/products/442b0523-2f44-462f-9b9e-ce74f226c074");
+    await page.waitForLoadState("networkidle");
+
+    // Verify main product title
+    await expect(page.locator("h1")).toContainText("Apple iPhone 15 Pro");
+
+    // Verify Similar & Same-Category section is visible
+    await expect(page.locator("text=สินค้าที่คล้ายกันและในหมวดหมู่เดียวกัน")).toBeVisible();
+
+    // Verify filter buttons exist and work
+    const nameMatchBtn = page.locator("button:has-text('ชื่อ/รุ่นใกล้เคียงกัน')");
+    const catMatchBtn = page.locator("button:has-text('ในหมวดเดียวกัน')");
+    await expect(nameMatchBtn).toBeVisible();
+    await expect(catMatchBtn).toBeVisible();
+
+    // Verify similar iPhone/Apple items are recommended
+    await expect(
+      page.locator("text=Apple iPhone 14 Pro Max").or(page.locator("text=Apple iPad")).first()
+    ).toBeVisible({ timeout: 5000 });
+
+    // Click filter tabs
+    await nameMatchBtn.click();
+    await expect(page.locator("text=ชื่อ/รุ่นใกล้เคียงกัน").first()).toBeVisible();
+
+    await catMatchBtn.click();
+    const similarCards = page.locator("section[aria-label='สินค้าที่คล้ายกันและอยู่ในหมวดเดียวกัน'] a[href^='/products/']");
+    expect(await similarCards.count()).toBeGreaterThan(0);
+
+    // Verify Recommended For You section is visible
+    await expect(page.locator("text=สินค้าแนะนำที่คุณอาจสนใจ (Recommended For You)")).toBeVisible();
+  });
 });

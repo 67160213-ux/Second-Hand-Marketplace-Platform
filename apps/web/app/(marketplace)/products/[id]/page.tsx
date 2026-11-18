@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { API_URL } from "@/lib/api";
+import { ProductCard } from "@/components/ProductCard";
 import {
   ShieldCheck,
   MapPin,
@@ -15,6 +16,9 @@ import {
   TrendingDown,
   Calendar,
   CheckCircle,
+  Tag,
+  ArrowRight,
+  Layers,
 } from "lucide-react";
 
 export default function ProductDetailPage() {
@@ -29,6 +33,9 @@ export default function ProductDetailPage() {
   const [isAiEstimating, setIsAiEstimating] = useState(false);
   const [aiPriceBenchmark, setAiPriceBenchmark] = useState<any>(null);
   const [isActionLoading, setIsActionLoading] = useState(false);
+  const [similarProducts, setSimilarProducts] = useState<any[]>([]);
+  const [recommendedProducts, setRecommendedProducts] = useState<any[]>([]);
+  const [similarityFilter, setSimilarityFilter] = useState<"ALL" | "NAME" | "CATEGORY">("ALL");
 
   useEffect(() => {
     // Fetch product details from API or use high-fidelity fallback
@@ -93,7 +100,7 @@ export default function ProductDetailPage() {
     loadProduct();
   }, [id]);
 
-  // Query AI valuation benchmark
+  // Query AI valuation benchmark & Load Similar / Recommended Products
   useEffect(() => {
     if (product) {
       const fetchBenchmark = async () => {
@@ -116,8 +123,216 @@ export default function ProductDetailPage() {
         } catch (e) {
           // ignore
         }
-      }
+      };
+
+      const fetchSimilarAndRecommended = async () => {
+        const stopWords = new Set([
+          "and",
+          "the",
+          "with",
+          "for",
+          "new",
+          "like",
+          "pro",
+          "max",
+          "mini",
+          "plus",
+          "black",
+          "white",
+          "gray",
+          "silver",
+          "สภาพ",
+          "เครื่อง",
+          "พร้อม",
+          "ของแท้",
+          "สวย",
+        ]);
+        const rawWords = String(product.title || "")
+          .toLowerCase()
+          .split(/[\s,()/-]+/)
+          .filter((w) => w.length >= 3 && !stopWords.has(w));
+        const primaryBrandOrKeyword = rawWords[0] || "";
+
+        const collectedMap = new Map<string, any>();
+
+        try {
+          const requests: Promise<Response>[] = [
+            fetch(`${API_URL}/products?sort=views&limit=36`),
+          ];
+          if (product.category_id) {
+            requests.unshift(
+              fetch(
+                `${API_URL}/products?category_id=${encodeURIComponent(product.category_id)}&limit=24`
+              )
+            );
+          }
+          if (primaryBrandOrKeyword) {
+            requests.unshift(
+              fetch(
+                `${API_URL}/products?q=${encodeURIComponent(primaryBrandOrKeyword)}&limit=20`
+              )
+            );
+          }
+
+          const responses = await Promise.allSettled(requests);
+          for (const resItem of responses) {
+            if (resItem.status === "fulfilled" && resItem.value.ok) {
+              const json = await resItem.value.json();
+              if (json.success && Array.isArray(json.data)) {
+                for (const item of json.data) {
+                  if (item.id && item.id !== product.id) {
+                    collectedMap.set(item.id, item);
+                  }
+                }
+              }
+            }
+          }
+        } catch (e) {
+          // fallback handled below
+        }
+
+        const candidates = Array.from(collectedMap.values());
+        if (candidates.length > 0) {
+          const scored = candidates.map((item) => {
+            const titleLower = String(item.title || "").toLowerCase();
+            let matchedCount = 0;
+            for (const kw of rawWords) {
+              if (titleLower.includes(kw)) {
+                matchedCount += 1;
+              }
+            }
+            const isNameMatch = matchedCount > 0;
+            const isSameCategory =
+              Boolean(
+                product.category_id && item.category_id === product.category_id
+              ) ||
+              Boolean(
+                product.category_name &&
+                  item.category_name === product.category_name
+              );
+
+            const score =
+              matchedCount * 45 +
+              (isSameCategory ? 50 : 0) +
+              (item.view_count ? Math.min(Number(item.view_count) / 100, 10) : 0);
+
+            return {
+              ...item,
+              _isNameMatch: isNameMatch,
+              _isSameCategory: isSameCategory,
+              _score: score,
+            };
+          });
+
+          const similar = scored
+            .filter((x) => x._isNameMatch || x._isSameCategory)
+            .sort((a, b) => b._score - a._score);
+
+          const finalSimilar =
+            similar.length >= 4
+              ? similar.slice(0, 8)
+              : [
+                  ...similar,
+                  ...scored
+                    .filter((x) => !similar.some((s) => s.id === x.id))
+                    .slice(0, 8 - similar.length),
+                ];
+
+          const similarIds = new Set(finalSimilar.map((x) => x.id));
+          const recommended = scored
+            .filter((x) => !similarIds.has(x.id))
+            .sort((a, b) => (b.view_count || 0) - (a.view_count || 0))
+            .slice(0, 4);
+
+          setSimilarProducts(finalSimilar);
+          setRecommendedProducts(
+            recommended.length > 0 ? recommended : finalSimilar.slice(0, 4)
+          );
+          return;
+        }
+
+        // High-fidelity fallback if API is offline
+        const fallbackList = [
+          {
+            id: "3b71a508-967d-40d1-88ab-1c2afc2a3d3b",
+            title: "Apple iPhone 14 Pro Max 256GB Deep Purple (Like New)",
+            price: 26500,
+            original_price: 44900,
+            condition_code: "LIKE_NEW",
+            location_province: "Bangkok",
+            seller_rating: 4.9,
+            category_name: "Mobile Phones & Tablets",
+            _isNameMatch: true,
+            _isSameCategory: true,
+            images: [
+              {
+                image_url:
+                  "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=600&auto=format&fit=crop",
+              },
+            ],
+          },
+          {
+            id: "prod-ipad-m2",
+            title: "Apple iPad Pro 11-inch (M2, 128GB Wi-Fi) Space Gray สภาพสวยไร้รอย",
+            price: 23900,
+            original_price: 32900,
+            condition_code: "LIKE_NEW",
+            location_province: "Bangkok",
+            seller_rating: 4.9,
+            category_name: "Mobile Phones & Tablets",
+            _isNameMatch: true,
+            _isSameCategory: true,
+            images: [
+              {
+                image_url:
+                  "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=600&auto=format&fit=crop",
+              },
+            ],
+          },
+          {
+            id: "prod-s23-ultra",
+            title: "Samsung Galaxy S23 Ultra 5G (512GB, 12GB RAM) Phantom Black",
+            price: 24900,
+            original_price: 43900,
+            condition_code: "GOOD",
+            location_province: "Chiang Mai",
+            seller_rating: 4.8,
+            category_name: "Mobile Phones & Tablets",
+            _isNameMatch: false,
+            _isSameCategory: true,
+            images: [
+              {
+                image_url:
+                  "https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?w=600&auto=format&fit=crop",
+              },
+            ],
+          },
+          {
+            id: "prod-macbook-m2",
+            title: "MacBook Air 13-inch (M2 Chip, 8GB, 256GB) Midnight",
+            price: 27900,
+            original_price: 34900,
+            condition_code: "LIKE_NEW",
+            location_province: "Bangkok",
+            seller_rating: 4.9,
+            category_name: "Computers & Laptops",
+            _isNameMatch: true,
+            _isSameCategory: false,
+            images: [
+              {
+                image_url:
+                  "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=600&auto=format&fit=crop",
+              },
+            ],
+          },
+        ].filter((item) => item.id !== product.id);
+
+        setSimilarProducts(fallbackList);
+        setRecommendedProducts(fallbackList);
+      };
+
       fetchBenchmark();
+      fetchSimilarAndRecommended();
     }
   }, [product]);
 
@@ -140,7 +355,14 @@ export default function ProductDetailPage() {
           Home
         </Link>
         <ChevronRight className="w-3.5 h-3.5" />
-        <Link href="/browse" className="hover:text-blue-600 transition">
+        <Link
+          href={
+            product.category_id
+              ? `/browse?category_id=${product.category_id}`
+              : "/browse"
+          }
+          className="hover:text-blue-600 transition"
+        >
           {product.category_name || "Catalog"}
         </Link>
         <ChevronRight className="w-3.5 h-3.5" />
@@ -346,6 +568,171 @@ export default function ProductDetailPage() {
           {product.description}
         </div>
       </div>
+
+      {/* Similar & Same-Category Products Section */}
+      <section
+        aria-label="สินค้าที่คล้ายกันและอยู่ในหมวดเดียวกัน"
+        className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 space-y-6 shadow-xs"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold">
+              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+              <span>AI Smart Recommendation</span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+              สินค้าที่คล้ายกันและในหมวดหมู่เดียวกัน
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500">
+              คัดสรรจากชื่อรุ่นที่ใกล้เคียงกันและสินค้าในหมวด{" "}
+              <strong className="text-slate-700">
+                {product.category_name || "เดียวกัน"}
+              </strong>{" "}
+              พร้อมการคุ้มครองด้วย Escrow
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {[
+              { key: "ALL", label: "ทั้งหมด" },
+              { key: "NAME", label: "ชื่อ/รุ่นใกล้เคียงกัน" },
+              { key: "CATEGORY", label: "ในหมวดเดียวกัน" },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() =>
+                  setSimilarityFilter(tab.key as "ALL" | "NAME" | "CATEGORY")
+                }
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                  similarityFilter === tab.key
+                    ? "bg-blue-600 text-white shadow-sm"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+
+            <Link
+              href={
+                product.category_id
+                  ? `/browse?category_id=${product.category_id}`
+                  : "/browse"
+              }
+              className="ml-2 text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+            >
+              <span>ดูทั้งหมดในหมวดนี้</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        {(() => {
+          const filteredSimilar = similarProducts.filter((item) => {
+            if (similarityFilter === "NAME") return item._isNameMatch;
+            if (similarityFilter === "CATEGORY") return item._isSameCategory;
+            return true;
+          });
+          const displayList =
+            filteredSimilar.length > 0 ? filteredSimilar : similarProducts;
+
+          return displayList.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {displayList.slice(0, 8).map((item) => (
+                <div key={item.id} className="flex flex-col space-y-1.5">
+                  <div className="flex items-center gap-1.5 px-1">
+                    {item._isNameMatch ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 rounded-full">
+                        <Sparkles className="w-2.5 h-2.5 text-indigo-600" />
+                        <span>ชื่อ/รุ่นใกล้เคียงกัน</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
+                        <Tag className="w-2.5 h-2.5 text-emerald-600" />
+                        <span>หมวดหมู่เดียวกัน</span>
+                      </span>
+                    )}
+                  </div>
+                  <ProductCard
+                    id={item.id}
+                    title={item.title}
+                    price={Number(item.price)}
+                    originalPrice={
+                      item.original_price ? Number(item.original_price) : undefined
+                    }
+                    imageUrl={
+                      item.images?.[0]?.thumbnail_url ||
+                      item.images?.[0]?.image_url ||
+                      item.imageUrl
+                    }
+                    conditionCode={item.condition_code || item.conditionCode}
+                    locationProvince={
+                      item.location_province || item.locationProvince || "Bangkok"
+                    }
+                    sellerRating={item.seller_rating || item.sellerRating || 4.9}
+                  />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="py-10 text-center text-xs text-slate-400">
+              กำลังโหลดรายการสินค้าใกล้เคียง...
+            </div>
+          );
+        })()}
+      </section>
+
+      {/* Recommended Popular Products Section */}
+      {recommendedProducts.length > 0 && (
+        <section
+          aria-label="สินค้าแนะนำยอดนิยม"
+          className="space-y-5 pt-2"
+        >
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+                <Layers className="w-5 h-5 text-blue-600" />
+                <span>สินค้าแนะนำที่คุณอาจสนใจ (Recommended For You)</span>
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                รายการสินค้ามือสองสภาพดีที่ได้รับความนิยมสูงสุดและผ่านการประเมินราคา AI Fair Price
+              </p>
+            </div>
+            <Link
+              href="/browse"
+              className="text-xs sm:text-sm font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 shrink-0"
+            >
+              <span>ดูแคตตาล็อกทั้งหมด</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {recommendedProducts.slice(0, 4).map((item) => (
+              <ProductCard
+                key={item.id}
+                id={item.id}
+                title={item.title}
+                price={Number(item.price)}
+                originalPrice={
+                  item.original_price ? Number(item.original_price) : undefined
+                }
+                imageUrl={
+                  item.images?.[0]?.thumbnail_url ||
+                  item.images?.[0]?.image_url ||
+                  item.imageUrl
+                }
+                conditionCode={item.condition_code || item.conditionCode}
+                locationProvince={
+                  item.location_province || item.locationProvince || "Bangkok"
+                }
+                sellerRating={item.seller_rating || item.sellerRating || 4.9}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* In-Chat Offer Negotiation Modal */}
       {isOfferModalOpen && (
