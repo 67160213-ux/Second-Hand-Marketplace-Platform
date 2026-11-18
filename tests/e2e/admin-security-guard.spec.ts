@@ -56,4 +56,58 @@ test.describe("Security & Admin Route Guard Flow", () => {
     await expect(page.locator("header a[href='/login']")).toBeHidden();
     await expect(page.locator("button:has-text('Sign Out')")).toBeVisible();
   });
+
+  test("should block prohibited items (weapons, drugs, counterfeit, gambling, etc.) on /sell and API", async ({ page, request }) => {
+    await page.goto("/sell");
+    await page.waitForLoadState("networkidle");
+
+    // Quick login as seller
+    await page.locator("button:has-text('เข้าสู่ระบบด้วยบัญชีผู้ขายตัวอย่าง')").click();
+    await expect(page.locator("text=Create Product Listing")).toBeVisible({ timeout: 5000 });
+
+    // 1. Try posting a prohibited weapon ("ปืน")
+    const titleInput = page.locator("input[placeholder*='Sony WH-1000XM5']");
+    await titleInput.fill("ขายปืนพกสั้น พร้อมกระสุน");
+    await expect(page.locator("text=🚫 บล็อกการลงขาย: ตรวจพบสินค้าต้องห้ามบนแพลตฟอร์ม")).toBeVisible();
+    await expect(page.locator("text=อาวุธ").first()).toBeVisible();
+    await expect(page.locator("button:has-text('ถูกบล็อก (สินค้าต้องห้าม)')")).toBeDisabled();
+
+    // 2. Try posting a counterfeit item ("กระเป๋าแบรนด์ปลอม")
+    await titleInput.fill("กระเป๋าแบรนด์ปลอม เกรดมิลเลอร์");
+    await expect(page.locator("text=สินค้าละเมิดลิขสิทธิ์").first()).toBeVisible();
+
+    // 3. Clear with a safe legal product -> block disappears
+    await titleInput.fill("Sony A7 IV Mirrorless Camera");
+    await expect(page.locator("text=🚫 บล็อกการลงขาย: ตรวจพบสินค้าต้องห้ามบนแพลตฟอร์ม")).toBeHidden();
+    await expect(page.locator("button:has-text('Publish Listing')")).toBeEnabled();
+
+    // 4. Verify Backend API directly blocks prohibited item creation (HTTP 422)
+    const loginRes = await request.post("http://localhost:8000/api/v1/auth/login", {
+      data: { email: "seller.somchai@example.com", password: "Password123!" },
+    });
+    const loginJson = await loginRes.json();
+    const token = loginJson.data.access_token;
+
+    const catsRes = await request.get("http://localhost:8000/api/v1/categories");
+    const catsJson = await catsRes.json();
+    const condsRes = await request.get("http://localhost:8000/api/v1/conditions");
+    const condsJson = await condsRes.json();
+
+    const createRes = await request.post("http://localhost:8000/api/v1/products", {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        title: "ขายยาบ้าและอุปกรณ์เสพยา",
+        description: "ยาเสพติดผิดกฎหมาย",
+        price: 1500,
+        category_id: catsJson.data[0].id,
+        condition_id: condsJson.data[0].id,
+        location_province: "Bangkok",
+        location_district: "Watthana",
+        images: [],
+      },
+    });
+    expect(createRes.status()).toBe(422);
+    const createJson = await createRes.json();
+    expect(createJson.error.message).toContain("ยาเสพติด");
+  });
 });

@@ -1,7 +1,12 @@
 from typing import List, Optional, Tuple
 from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from services.api.src.core.exceptions import ForbiddenException, NotFoundException
+from services.api.src.core.exceptions import (
+    ForbiddenException,
+    NotFoundException,
+    ValidationException,
+)
+from services.api.src.domains.catalog.prohibited_items import check_prohibited_listing
 from services.api.src.models.product import (
     Category,
     Product,
@@ -126,6 +131,17 @@ class CatalogService:
     async def create_product(
         db: AsyncSession, seller: User, data: ProductCreateRequest
     ) -> ProductResponse:
+        # Block prohibited/illegal item categories before saving
+        violation = check_prohibited_listing(
+            title=data.title,
+            description=data.description,
+        )
+        if violation:
+            raise ValidationException(
+                message=violation["message"],
+                details=violation,
+            )
+
         # Validate category
         cat = await db.get(Category, data.category_id)
         if not cat:
@@ -204,6 +220,15 @@ class CatalogService:
         user_roles = [r.role_name for r in seller.roles]
         if product.seller_id != seller.id and "ADMIN" not in user_roles:
             raise ForbiddenException("You cannot edit a product you do not own.")
+
+        new_title = data.title if data.title is not None else product.title
+        new_desc = data.description if data.description is not None else product.description
+        violation = check_prohibited_listing(title=new_title, description=new_desc)
+        if violation:
+            raise ValidationException(
+                message=violation["message"],
+                details=violation,
+            )
 
         if data.title is not None:
             product.title = data.title

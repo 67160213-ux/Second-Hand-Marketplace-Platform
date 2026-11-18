@@ -21,6 +21,10 @@ import {
 } from "lucide-react";
 import { API_URL } from "@/lib/api";
 import { setAuthSession } from "@/lib/auth";
+import {
+  checkProhibitedListing,
+  PROHIBITED_CATEGORIES,
+} from "@/lib/prohibitedItems";
 
 export default function SellPage() {
   const router = useRouter();
@@ -200,9 +204,23 @@ export default function SellPage() {
     }, 600);
   };
 
+  // Real-time prohibited items screening (8 restricted categories)
+  const prohibitedViolation = checkProhibitedListing({
+    title: generatedTitle,
+    description: generatedDescription,
+    brand,
+    model,
+    notes,
+  });
+
   const handlePublishListing = async (e: React.FormEvent) => {
     e.preventDefault();
     setPublishError(null);
+
+    if (prohibitedViolation) {
+      setPublishError(prohibitedViolation.message);
+      return;
+    }
 
     const price = typeof suggestedPrice === "number" ? suggestedPrice : parseFloat(suggestedPrice as string);
     if (!price || isNaN(price) || price <= 0) {
@@ -254,8 +272,13 @@ export default function SellPage() {
       } else if (res.status === 401 || res.status === 403) {
         // Redirect to login if user isn't logged in
         router.push("/login?redirect=/sell");
+      } else if (!res.ok) {
+        setPublishError(
+          json?.error?.message ||
+            json?.detail ||
+            "ไม่สามารถลงขายสินค้าได้ กรุณาตรวจสอบข้อมูลสินค้าอีกครั้ง"
+        );
       } else {
-        // Fallback for immediate interactive demo experience
         router.push("/browse");
       }
     } catch (err: any) {
@@ -367,6 +390,41 @@ export default function SellPage() {
           Let our automated valuation, duplicate detection, and smart description models assist you in publishing your listing in seconds.
         </p>
       </div>
+
+      {/* Prohibited Items Policy & Live Screening Guard */}
+      {prohibitedViolation ? (
+        <div
+          role="alert"
+          className="bg-rose-50 border-2 border-rose-400 rounded-2xl p-4 sm:p-5 text-rose-900 shadow-sm space-y-2 animate-in fade-in duration-150"
+        >
+          <div className="flex items-center gap-2 font-extrabold text-sm text-rose-700">
+            <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0" />
+            <span>🚫 บล็อกการลงขาย: ตรวจพบสินค้าต้องห้ามบนแพลตฟอร์ม</span>
+          </div>
+          <p className="text-xs sm:text-sm font-semibold text-rose-800">
+            {prohibitedViolation.message}
+          </p>
+          <p className="text-[11px] text-rose-700">
+            แพลตฟอร์ม 2HandToYou ไม่อนุญาตให้ประกาศขายสินค้าในกลุ่ม{" "}
+            <strong>{prohibitedViolation.category_th}</strong> ({prohibitedViolation.examples}) โดยเด็ดขาด กรุณาแก้ไขข้อมูลสินค้าก่อนดำเนินการต่อ
+          </p>
+        </div>
+      ) : (
+        <details className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900">
+          <summary className="font-bold cursor-pointer flex items-center gap-2 select-none">
+            <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>นโยบายความปลอดภัย: 8 กลุ่มสินค้าต้องห้ามที่ไม่รับลงขายบนแพลตฟอร์ม (คลิกดูรายละเอียด)</span>
+          </summary>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 pt-3 border-t border-amber-200/70">
+            {PROHIBITED_CATEGORIES.map((cat) => (
+              <div key={cat.code} className="bg-white/80 rounded-xl p-2 border border-amber-100">
+                <span className="font-bold text-rose-700">🚫 {cat.name_th}:</span>{" "}
+                <span className="text-slate-600">{cat.examples}</span>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
 
       <form onSubmit={handlePublishListing} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-6">
         <h2 className="text-lg font-bold text-slate-900 border-b border-slate-100 pb-3">
@@ -592,20 +650,26 @@ export default function SellPage() {
             />
           </div>
 
-          {publishError && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{publishError}</span>
+          {(publishError || prohibitedViolation) && (
+            <div className="p-3.5 bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold rounded-xl flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{publishError || prohibitedViolation?.message}</span>
             </div>
           )}
 
           <div className="pt-2 flex justify-end">
             <button
               type="submit"
-              disabled={isPublishing}
-              className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold text-sm rounded-xl shadow-md hover:from-blue-700 hover:to-indigo-700 transition disabled:opacity-50"
+              disabled={isPublishing || Boolean(prohibitedViolation)}
+              className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold text-sm rounded-xl shadow-md hover:from-blue-700 hover:to-indigo-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <span>{isPublishing ? "Publishing to Marketplace..." : "Publish Listing"}</span>
+              <span>
+                {prohibitedViolation
+                  ? "🚫 ถูกบล็อก (สินค้าต้องห้าม)"
+                  : isPublishing
+                  ? "Publishing to Marketplace..."
+                  : "Publish Listing"}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
