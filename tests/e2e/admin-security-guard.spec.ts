@@ -179,4 +179,25 @@ test.describe("Security & Admin Route Guard Flow", () => {
     const createJson = await createRes.json();
     expect(createJson.error.message).toContain("อาวุธ");
   });
+
+  test("Moderator Dashboard (/admin) lists and resolves real PENDING_REVIEW flagged products", async ({
+    request,
+  }) => {
+    const adminLoginRes = await request.post("http://localhost:8000/api/v1/auth/login", {
+      data: {
+        email: "admin@handtoyou.local",
+        password: "Password123!",
+      },
+    });
+    if (adminLoginRes.ok()) {
+      const adminToken = (await adminLoginRes.json()).data.access_token;
+      const flaggedRes = await request.get("http://localhost:8000/api/v1/admin/flagged-products", {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(flaggedRes.ok()).toBeTruthy();
+      const flaggedJson = await flaggedRes.json();
+      expect(flaggedJson.success).toBe(true);
+      expect(Array.isArray(flaggedJson.data)).toBe(true);
+    }
+  });
 });

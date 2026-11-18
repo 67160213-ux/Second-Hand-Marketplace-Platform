@@ -15,6 +15,7 @@ import {
   Layers,
   ArrowRight,
 } from "lucide-react";
+import { API_URL } from "@/lib/api";
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -37,6 +38,19 @@ export default function AdminDashboardPage() {
         setAuthStatus("UNAUTHORIZED");
       } else {
         setAuthStatus("AUTHORIZED");
+        fetch(`${API_URL}/admin/flagged-products`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((json) => {
+            if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
+              setFlaggedItems((prev) => {
+                const existingIds = new Set(json.data.map((x: any) => x.id));
+                return [...json.data, ...prev.filter((x) => !existingIds.has(x.id))];
+              });
+            }
+          })
+          .catch(() => {});
       }
     }
   }, []);
@@ -93,7 +107,25 @@ export default function AdminDashboardPage() {
     },
   ]);
 
-  const handleResolveFlag = (flagId: string, action: "APPROVE" | "REJECT") => {
+  const handleResolveFlag = async (flagId: string, action: "APPROVE" | "REJECT") => {
+    const target = flaggedItems.find((i: any) => i.id === flagId) as any;
+    if (target?.is_real_db && typeof window !== "undefined") {
+      const token = localStorage.getItem("token");
+      if (token) {
+        try {
+          await fetch(`${API_URL}/admin/flagged-products/${flagId}/action`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ action }),
+          });
+        } catch {
+          // ignore network error and update UI optimistically
+        }
+      }
+    }
     setFlaggedItems((prev) =>
       prev.map((item) =>
         item.id === flagId ? { ...item, is_resolved: true } : item

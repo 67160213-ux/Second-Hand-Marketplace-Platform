@@ -182,3 +182,97 @@ async def resolve_report(
     await db.commit()
     return ResponseEnvelope(success=True, data={"message": "Moderation resolution applied."})
 
+
+@router.get(
+    "/admin/flagged-products",
+    response_model=ResponseEnvelope[list],
+    summary="List products flagged as PENDING_REVIEW by AI Fraud/Vision Guard (Moderator/Admin only)",
+)
+async def list_flagged_products(
+    current_user: User = Depends(require_role("MODERATOR")),
+    db: AsyncSession = Depends(get_db),
+):
+    from services.api.src.domains.ai.providers.local import LocalDeterministicAIProvider
+
+    res = await db.execute(
+        select(Product)
+        .where(Product.status == "PENDING_REVIEW")
+        .order_by(Product.created_at.desc())
+        .limit(50)
+    )
+    products = res.scalars().all()
+    ai_eval = LocalDeterministicAIProvider()
+
+    items = []
+    for p in products:
+        fraud = await ai_eval.evaluate_fraud_risk(
+            title=p.title,
+            description=p.description,
+            price=float(p.price),
+            user_age_days=30,
+        )
+        reasons = fraud.flagged_reasons or [
+            "Flagged by AI Price/Anomaly Guard (PENDING_REVIEW) — requires human moderator review"
+        ]
+        thumb = (
+            p.images[0].thumbnail_url or p.images[0].image_url
+            if p.images
+            else "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=300&auto=format&fit=crop"
+        )
+        seller_name = (
+            p.seller.profile.display_name
+            if p.seller and p.seller.profile and p.seller.profile.display_name
+            else (p.seller.email if p.seller else "Seller")
+        )
+        items.append(
+            {
+                "id": p.id,
+                "product_title": p.title,
+                "seller_name": seller_name,
+                "price": float(p.price),
+                "risk_score": max(0.75, fraud.risk_score),
+                "flagged_reasons": reasons,
+                "image_url": thumb,
+                "is_resolved": False,
+                "is_real_db": True,
+                "created_at": p.created_at.isoformat(),
+            }
+        )
+    return ResponseEnvelope(success=True, data=items)
+
+
+@router.post(
+    "/admin/flagged-products/{product_id}/action",
+    response_model=ResponseEnvelope[dict],
+    summary="Approve or Reject a flagged PENDING_REVIEW product (Moderator/Admin only)",
+)
+async def resolve_flagged_product(
+    product_id: str,
+    action_data: ModerationActionRequest,
+    current_user: User = Depends(require_role("MODERATOR")),
+    db: AsyncSession = Depends(get_db),
+):
+    prod = await db.get(Product, product_id)
+    if not prod:
+        raise NotFoundException("Product", product_id)
+
+    action_upper = action_data.action.upper()
+    if action_upper == "APPROVE":
+        prod.status = "ACTIVE"
+    elif action_upper in ("REJECT", "SUSPEND"):
+        prod.status = "REJECTED"
+
+    audit = AuditLog(
+        user_id=current_user.id,
+        action=f"MODERATION_{action_upper}",
+        entity_type="PRODUCT",
+        entity_id=product_id,
+        changes_json={"new_status": prod.status, "notes": action_data.notes},
+    )
+    db.add(audit)
+    await db.commit()
+    return ResponseEnvelope(
+        success=True,
+        data={"message": f"Product {action_upper}ED", "status": prod.status},
+    )
+
