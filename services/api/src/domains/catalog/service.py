@@ -6,7 +6,10 @@ from services.api.src.core.exceptions import (
     NotFoundException,
     ValidationException,
 )
-from services.api.src.domains.catalog.prohibited_items import check_prohibited_listing
+from services.api.src.domains.catalog.prohibited_items import (
+    check_prohibited_image,
+    check_prohibited_listing,
+)
 from services.api.src.models.product import (
     Category,
     Product,
@@ -142,6 +145,17 @@ class CatalogService:
                 details=violation,
             )
 
+        for img_in in data.images:
+            img_check = await check_prohibited_image(
+                image_url=img_in.image_url,
+                use_vision_llm=False,
+            )
+            if img_check.get("is_prohibited"):
+                raise ValidationException(
+                    message=img_check["message"],
+                    details=img_check,
+                )
+
         # Validate category
         cat = await db.get(Category, data.category_id)
         if not cat:
@@ -229,6 +243,17 @@ class CatalogService:
                 message=violation["message"],
                 details=violation,
             )
+
+        for img_in in data.images:
+            img_check = await check_prohibited_image(
+                image_url=img_in.image_url,
+                use_vision_llm=False,
+            )
+            if img_check.get("is_prohibited"):
+                raise ValidationException(
+                    message=img_check["message"],
+                    details=img_check,
+                )
 
         if data.title is not None:
             product.title = data.title
@@ -350,6 +375,17 @@ class CatalogService:
             raise NotFoundException("Product", product_id)
         if product.seller_id != current_user.id:
             raise ForbiddenException("Only the product seller can attach images.")
+
+        img_check = await check_prohibited_image(
+            image_bytes=image_bytes,
+            filename=filename,
+            use_vision_llm=True,
+        )
+        if img_check.get("is_prohibited"):
+            raise ValidationException(
+                message=img_check["message"],
+                details=img_check,
+            )
 
         # Compute deterministic perceptual hash (pHash)
         try:

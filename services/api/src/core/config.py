@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     AI_SERVICE_URL: str = "http://localhost:8001"
     OLLAMA_BASE_URL: str = "http://host.docker.internal:11434"
     LOCAL_LLM_MODEL: str = "qwen2.5:3b"
+    LOCAL_VISION_MODEL: str = "qwen2.5vl:7b"
     AI_PROVIDER_MODE: str = "hybrid"  # local | hybrid | cloud
     ENABLE_LOCAL_MODELS: bool = True
     GEMINI_API_KEY: str = ""

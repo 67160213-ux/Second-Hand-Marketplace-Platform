@@ -9,6 +9,7 @@ from services.api.src.core.config import settings
 from services.api.src.core.database import get_db
 from services.api.src.domains.ai.providers.local import LocalDeterministicAIProvider
 from services.api.src.domains.auth.dependencies import get_current_user
+from services.api.src.domains.catalog.prohibited_items import check_prohibited_image
 from services.api.src.models.product import Product, ProductImage
 from services.api.src.models.user import User
 from services.api.src.schemas.ai import (
@@ -205,6 +206,26 @@ async def compare_dispute_evidence(
         post_delivery_image_bytes=bytes_post,
     )
     res = ai_provider._dispute_comparator.compare_evidence(inp)
+    return ResponseEnvelope(success=True, data=res)
+
+
+@router.post(
+    "/check-prohibited-image",
+    summary="Inspect uploaded product image or URL for prohibited items using Local Vision AI (qwen2.5vl:7b)",
+)
+async def check_prohibited_image_endpoint(
+    file: Optional[UploadFile] = File(None),
+    image_url: Optional[str] = Form(None),
+    use_vision_llm: bool = Form(True),
+):
+    contents = await file.read() if file else None
+    fname = file.filename if file and file.filename else ""
+    res = await check_prohibited_image(
+        image_bytes=contents,
+        filename=fname,
+        image_url=image_url or "",
+        use_vision_llm=use_vision_llm,
+    )
     return ResponseEnvelope(success=True, data=res)
 
 

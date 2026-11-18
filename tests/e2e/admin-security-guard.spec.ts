@@ -110,4 +110,73 @@ test.describe("Security & Admin Route Guard Flow", () => {
     const createJson = await createRes.json();
     expect(createJson.error.message).toContain("ยาเสพติด");
   });
+
+  test("Prohibited image URL and Vision AI endpoint block restricted product images", async ({
+    page,
+    request,
+  }) => {
+    // 1. Login and visit /sell
+    const loginRes = await request.post("http://localhost:8000/api/v1/auth/login", {
+      data: {
+        email: "seller.somchai@example.com",
+        password: "Password123!",
+      },
+    });
+    expect(loginRes.ok()).toBeTruthy();
+    const loginData = await loginRes.json();
+    const token = loginData.data.access_token;
+
+    await page.addInitScript((tk) => {
+      localStorage.setItem("token", tk);
+    }, token);
+
+    await page.goto("http://localhost:3000/sell");
+
+    // 2. Enter a prohibited image URL -> UI must block and disable Publish button
+    const photoUrlInput = page.locator('input[placeholder="https://..."]');
+    await photoUrlInput.fill("https://example.com/gun_pistol.jpg");
+
+    const blockedBtn = page.getByRole("button", { name: /ถูกบล็อก/ });
+    await expect(blockedBtn).toBeDisabled();
+
+    // 3. Backend AI image check endpoint detects prohibited image URL
+    const aiCheckRes = await request.post("http://localhost:8000/api/v1/ai/check-prohibited-image", {
+      multipart: {
+        image_url: "https://example.com/gun_pistol.jpg",
+        use_vision_llm: "false",
+      },
+    });
+    expect(aiCheckRes.ok()).toBeTruthy();
+    const aiCheckJson = await aiCheckRes.json();
+    expect(aiCheckJson.data.is_prohibited).toBe(true);
+    expect(aiCheckJson.data.category_code).toBe("WEAPONS");
+
+    // 4. Backend product creation rejects prohibited image URL with HTTP 422
+    const catsRes = await request.get("http://localhost:8000/api/v1/categories");
+    const catsJson = await catsRes.json();
+    const condsRes = await request.get("http://localhost:8000/api/v1/conditions");
+    const condsJson = await condsRes.json();
+
+    const createRes = await request.post("http://localhost:8000/api/v1/products", {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        title: "อุปกรณ์เดินป่ามือสอง",
+        description: "สภาพดีมาก พร้อมส่ง",
+        price: 2500,
+        category_id: catsJson.data[0].id,
+        condition_id: condsJson.data[0].id,
+        location_province: "Bangkok",
+        location_district: "Watthana",
+        images: [
+          {
+            image_url: "https://example.com/gun_pistol.jpg",
+            thumbnail_url: "https://example.com/gun_pistol.jpg",
+          },
+        ],
+      },
+    });
+    expect(createRes.status()).toBe(422);
+    const createJson = await createRes.json();
+    expect(createJson.error.message).toContain("อาวุธ");
+  });
 });
