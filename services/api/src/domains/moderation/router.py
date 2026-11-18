@@ -193,6 +193,7 @@ async def list_flagged_products(
     db: AsyncSession = Depends(get_db),
 ):
     from services.api.src.domains.ai.providers.local import LocalDeterministicAIProvider
+    from services.api.src.domains.catalog.prohibited_items import is_high_value_luxury_listing
 
     res = await db.execute(
         select(Product)
@@ -211,9 +212,18 @@ async def list_flagged_products(
             price=float(p.price),
             user_age_days=30,
         )
-        reasons = fraud.flagged_reasons or [
-            "Flagged by AI Price/Anomaly Guard (PENDING_REVIEW) — requires human moderator review"
-        ]
+        is_luxury = is_high_value_luxury_listing(p.title, p.description, float(p.price))
+        review_category = "LUXURY_AUTHENTICITY" if is_luxury else "PRICE_SCAM_ANOMALY"
+        reasons = list(fraud.flagged_reasons or [])
+        if is_luxury:
+            reasons.insert(
+                0,
+                f"💎 Human-in-the-Loop: สินค้าแบรนด์เนม/มูลค่าสูง (฿{float(p.price):,.0f}) — ส่งต่อให้ Moderator ตรวจความแท้เพิ่มเติมจาก moondream (1.8B)",
+            )
+        if not reasons:
+            reasons = [
+                "🛡️ Flagged by AI Price/Anomaly Guard (PENDING_REVIEW) — requires human moderator review"
+            ]
         thumb = (
             p.images[0].thumbnail_url or p.images[0].image_url
             if p.images
@@ -231,6 +241,7 @@ async def list_flagged_products(
                 "seller_name": seller_name,
                 "price": float(p.price),
                 "risk_score": max(0.75, fraud.risk_score),
+                "review_category": review_category,
                 "flagged_reasons": reasons,
                 "image_url": thumb,
                 "is_resolved": False,

@@ -9,6 +9,7 @@ from services.api.src.core.exceptions import (
 from services.api.src.domains.catalog.prohibited_items import (
     check_prohibited_image,
     check_prohibited_listing,
+    is_high_value_luxury_listing,
 )
 from services.api.src.models.product import (
     Category,
@@ -188,7 +189,12 @@ class CatalogService:
             price=float(data.price),
             user_age_days=30,
         )
-        if fraud_res.risk_score >= 0.7 or is_price_anomaly:
+        is_luxury_review = is_high_value_luxury_listing(
+            title=data.title,
+            description=data.description,
+            price=float(data.price),
+        )
+        if fraud_res.risk_score >= 0.7 or is_price_anomaly or is_luxury_review:
             initial_status = "PENDING_REVIEW"
 
         product = Product(

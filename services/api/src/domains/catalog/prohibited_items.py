@@ -321,3 +321,18 @@ async def check_prohibited_image(
         "provider": "Local Image Safety Scanner",
         "message": "✅ ผ่านการตรวจสอบความปลอดภัยของรูปภาพเบื้องต้น (ไม่พบสินค้าต้องห้าม)",
     }
+
+
+LUXURY_BRAND_KEYWORDS = [
+    "louis vuitton", "gucci", "chanel", "hermes", "hermès", "prada", "dior",
+    "balenciaga", "celine", "ysl", "saint laurent", "bottega", "goyard",
+    "rolex", "omega", "patek", "audemars", "cartier", "tiffany", "tag heuer",
+    "แบรนด์เนม", "หลุยส์", "กุชชี่", "ชาแนล", "แอร์เมส", "ปราด้า", "ดิออร์", "โรเล็กซ์",
+]
+
+
+def is_high_value_luxury_listing(title: str, description: str, price: float) -> bool:
+    """Detect high-value luxury brand listings that require Human-in-the-Loop verification."""
+    text = f"{title} {description}".lower()
+    has_luxury_brand = any(kw in text for kw in LUXURY_BRAND_KEYWORDS)
+    return has_luxury_brand and price >= 10000.0

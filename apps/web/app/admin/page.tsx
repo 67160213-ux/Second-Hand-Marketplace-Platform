@@ -14,6 +14,7 @@ import {
   TrendingDown,
   Layers,
   ArrowRight,
+  RefreshCw,
 } from "lucide-react";
 import { API_URL } from "@/lib/api";
 
@@ -21,6 +22,32 @@ export default function AdminDashboardPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"AI_QUEUE" | "REPORTS" | "KYC">("AI_QUEUE");
   const [authStatus, setAuthStatus] = useState<"LOADING" | "AUTHORIZED" | "UNAUTHORIZED">("LOADING");
+  const [queueFilter, setQueueFilter] = useState<"ALL" | "LUXURY_AUTHENTICITY" | "PRICE_SCAM_ANOMALY">("ALL");
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>("");
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const fetchFlaggedQueue = async (tokenStr?: string | null) => {
+    const tk = tokenStr || (typeof window !== "undefined" ? localStorage.getItem("token") : null);
+    if (!tk) return;
+    setIsRefreshing(true);
+    try {
+      const r = await fetch(`${API_URL}/admin/flagged-products`, {
+        headers: { Authorization: `Bearer ${tk}` },
+      });
+      const json = r.ok ? await r.json() : null;
+      if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
+        setFlaggedItems((prev) => {
+          const existingIds = new Set(json.data.map((x: any) => x.id));
+          return [...json.data, ...prev.filter((x) => !existingIds.has(x.id))];
+        });
+      }
+      setLastSyncedAt(new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+    } catch {
+      // ignore network error
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -38,19 +65,9 @@ export default function AdminDashboardPage() {
         setAuthStatus("UNAUTHORIZED");
       } else {
         setAuthStatus("AUTHORIZED");
-        fetch(`${API_URL}/admin/flagged-products`, {
-          headers: { Authorization: `Bearer ${token}` },
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((json) => {
-            if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
-              setFlaggedItems((prev) => {
-                const existingIds = new Set(json.data.map((x: any) => x.id));
-                return [...json.data, ...prev.filter((x) => !existingIds.has(x.id))];
-              });
-            }
-          })
-          .catch(() => {});
+        fetchFlaggedQueue(token);
+        const timer = setInterval(() => fetchFlaggedQueue(token), 30000);
+        return () => clearInterval(timer);
       }
     }
   }, []);
@@ -200,8 +217,10 @@ export default function AdminDashboardPage() {
           <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
             AI Flagged Queue
           </span>
-          <div className="text-2xl font-black text-rose-600">2 Items</div>
-          <div className="text-[11px] text-slate-400">High anomaly risk</div>
+          <div className="text-2xl font-black text-rose-600">
+            {flaggedItems.filter((x: any) => !x.is_resolved).length} Items
+          </div>
+          <div className="text-[11px] text-slate-400">Pending Human Review</div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-1">
@@ -240,7 +259,7 @@ export default function AdminDashboardPage() {
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          AI Moderation Queue (2)
+          AI Moderation Queue ({flaggedItems.filter((x: any) => !x.is_resolved).length})
         </button>
 
         <button
@@ -259,7 +278,53 @@ export default function AdminDashboardPage() {
       {/* Tab 1: AI Moderation Queue */}
       {activeTab === "AI_QUEUE" && (
         <div className="space-y-4">
-          {flaggedItems.map((item) => (
+          {/* Human-in-the-Loop Banner & Controls */}
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="text-xs text-amber-900 space-y-0.5">
+              <div className="font-bold flex items-center gap-1.5">
+                <ShieldAlert className="w-4 h-4 text-amber-600" />
+                <span>Human-in-the-Loop Guard (moondream 1.8B + Moderator Review)</span>
+              </div>
+              <p className="text-amber-800">
+                สินค้าที่ถูก Flag <code>PENDING_REVIEW</code> (ราคาผิดปกติ/หลอกลวง) และ <strong>สินค้าแบรนด์เนมมูลค่าสูง (≥ ฿10,000)</strong> จะถูกพักไว้ที่นี่ให้ Moderator ตรวจซ้ำอัตโนมัติ (รีเฟรชอัตโนมัติทุก 30 วินาที{lastSyncedAt ? ` • ล่าสุด ${lastSyncedAt}` : ""})
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {[
+                { key: "ALL", label: "ทั้งหมด" },
+                { key: "LUXURY_AUTHENTICITY", label: "💎 แบรนด์เนม/มูลค่าสูง" },
+                { key: "PRICE_SCAM_ANOMALY", label: "🚨 ราคา/ความเสี่ยงผิดปกติ" },
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setQueueFilter(f.key as any)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                    queueFilter === f.key
+                      ? "bg-slate-900 text-white border-slate-900"
+                      : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => fetchFlaggedQueue()}
+                disabled={isRefreshing}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+                <span>รีเฟรช</span>
+              </button>
+            </div>
+          </div>
+
+          {flaggedItems
+            .filter((item: any) =>
+              queueFilter === "ALL" ? true : (item.review_category || "PRICE_SCAM_ANOMALY") === queueFilter
+            )
+            .map((item) => (
             <div
               key={item.id}
               className={`bg-white border rounded-2xl p-6 shadow-sm space-y-4 transition ${

@@ -200,4 +200,34 @@ test.describe("Security & Admin Route Guard Flow", () => {
       expect(Array.isArray(flaggedJson.data)).toBe(true);
     }
   });
+
+  test("High-value luxury brand listing routes to PENDING_REVIEW (Human-in-the-Loop) for Moderator", async ({
+    request,
+  }) => {
+    const loginRes = await request.post("http://localhost:8000/api/v1/auth/login", {
+      data: { email: "seller.somchai@example.com", password: "Password123!" },
+    });
+    expect(loginRes.ok()).toBeTruthy();
+    const token = (await loginRes.json()).data.access_token;
+
+    const catsJson = await (await request.get("http://localhost:8000/api/v1/categories")).json();
+    const condsJson = await (await request.get("http://localhost:8000/api/v1/conditions")).json();
+
+    const createRes = await request.post("http://localhost:8000/api/v1/products", {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        title: "กระเป๋า Louis Vuitton Neverfull MM มือสองของแท้",
+        description: "สภาพสวย 95% พร้อมใบเสร็จช็อปไทย อุปกรณ์ครบถ้วน",
+        price: 28000,
+        category_id: catsJson.data[0].id,
+        condition_id: condsJson.data[0].id,
+        location_province: "Bangkok",
+        location_district: "Watthana",
+        images: [],
+      },
+    });
+    expect(createRes.ok()).toBeTruthy();
+    const created = await createRes.json();
+    expect(created.data.status).toBe("PENDING_REVIEW");
+  });
 });
