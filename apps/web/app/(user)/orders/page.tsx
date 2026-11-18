@@ -34,9 +34,35 @@ export default function OrdersPage() {
   const [reviewComment, setReviewComment] = useState<string>("สินค้าตรงปก สภาพสวยมาก จัดส่งไว แพ็คกันกระแทกอย่างดีครับ");
   const [submittedReviews, setSubmittedReviews] = useState<Record<string, { rating: number; comment: string }>>({});
 
-  const handleSubmitReview = (e: React.FormEvent) => {
+  const [payoutSummary, setPayoutSummary] = useState<any>(null);
+  const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
+  const [bankName, setBankName] = useState("SCB / PromptPay");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const [trackingModal, setTrackingModal] = useState<any>(null);
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewOrderId) return;
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    if (token) {
+      try {
+        await fetch(`${API_URL}/reviews`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            order_id: reviewOrderId,
+            rating: reviewRating,
+            comment: reviewComment,
+          }),
+        });
+      } catch {
+        // fallback optimistic update
+      }
+    }
     setSubmittedReviews((prev) => ({
       ...prev,
       [reviewOrderId]: { rating: reviewRating, comment: reviewComment },
@@ -45,12 +71,67 @@ export default function OrdersPage() {
     setReviewOrderId(null);
   };
 
+  const handleCheckTracking = async (orderId: string) => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_URL}/orders/${orderId}/tracking`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setTrackingModal(json.data);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleWithdrawPayout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_URL}/payouts/withdraw`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          bank_name: bankName,
+          account_number: accountNumber,
+          account_name: accountName,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setActionMessage(json.data.message);
+        setIsWithdrawOpen(false);
+      } else {
+        setActionMessage(json.error?.message || "ไม่สามารถส่งคำขอถอนเงินได้");
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   const loadOrders = async () => {
     setIsLoading(true);
     const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
     const roleParam = activeTab === "BUYER" ? "buyer" : "seller";
 
     try {
+      if (activeTab === "SELLER" && token) {
+        fetch(`${API_URL}/payouts/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((pJson) => {
+            if (pJson?.success) setPayoutSummary(pJson.data);
+          })
+          .catch(() => {});
+      }
       const res = await fetch(`${API_URL}/orders?role=${roleParam}`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -285,6 +366,31 @@ export default function OrdersPage() {
         </button>
       </div>
 
+      {/* Seller Escrow Payout Summary */}
+      {activeTab === "SELLER" && payoutSummary && (
+        <div className="bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="text-xs font-bold text-emerald-700 uppercase tracking-wider">
+              Seller Escrow Wallet (ค่าธรรมเนียมแพลตฟอร์ม {payoutSummary.platform_fee_pct}%)
+            </div>
+            <div className="text-2xl font-black text-emerald-900">
+              ยอดพร้อมถอนสุทธิ: ฿{Number(payoutSummary.net_withdrawable || 0).toLocaleString()}
+            </div>
+            <div className="text-xs text-emerald-700">
+              รอผู้ซื้อยืนยันรับของใน Escrow: ฿{Number(payoutSummary.escrow_pending || 0).toLocaleString()}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsWithdrawOpen(true)}
+            disabled={!payoutSummary.net_withdrawable || payoutSummary.net_withdrawable <= 0}
+            className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition disabled:opacity-50"
+          >
+            💸 ถอนเงินเข้าบัญชี
+          </button>
+        </div>
+      )}
+
       {/* Orders List */}
       <div className="space-y-4">
         {orders.length === 0 ? (
@@ -400,15 +506,24 @@ export default function OrdersPage() {
                       </span>
                     </div>
 
-                    <a
-                      href={`https://track.thailandpost.co.th/?trackNumber=${order.shipment.tracking_number}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-blue-600 hover:underline flex items-center gap-1 font-semibold"
-                    >
-                      <span>Track Shipment</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => handleCheckTracking(order.id)}
+                        className="text-indigo-600 hover:underline font-semibold"
+                      >
+                        🚚 เช็คสถานะในระบบ
+                      </button>
+                      <a
+                        href={`https://track.thailandpost.co.th/?trackNumber=${order.shipment.tracking_number}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-600 hover:underline flex items-center gap-1 font-semibold"
+                      >
+                        <span>Track Shipment</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
                   </div>
                 )}
 
@@ -613,6 +728,104 @@ export default function OrdersPage() {
                 className="px-5 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition"
               >
                 Confirm Dispatch
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Tracking Timeline Modal */}
+      {trackingModal && (
+        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 max-w-md w-full space-y-4 shadow-xl">
+            <h3 className="text-base font-extrabold text-slate-900">
+              🚚 สถานะพัสดุ ({trackingModal.tracking_number})
+            </h3>
+            <div className="text-xs text-slate-500">
+              ผู้ให้บริการ: <strong>{trackingModal.carrier}</strong>
+            </div>
+            <div className="space-y-3 border-l-2 border-blue-200 pl-4 py-1">
+              {(trackingModal.checkpoints || []).map((cp: any, idx: number) => (
+                <div key={idx} className="space-y-0.5">
+                  <div className="text-xs font-bold text-slate-800">{cp.status}</div>
+                  <div className="text-xs text-slate-600">{cp.description}</div>
+                  <div className="text-[10px] text-slate-400">{cp.location}</div>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setTrackingModal(null)}
+                className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl"
+              >
+                ปิด
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Seller Withdraw Payout Modal */}
+      {isWithdrawOpen && (
+        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleWithdrawPayout}
+            className="bg-white rounded-2xl border border-slate-200 p-6 max-w-md w-full space-y-4 shadow-xl"
+          >
+            <h3 className="text-base font-extrabold text-slate-900">
+              💸 ถอนเงินจาก Escrow Wallet
+            </h3>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                ธนาคาร / PromptPay
+              </label>
+              <input
+                type="text"
+                required
+                value={bankName}
+                onChange={(e) => setBankName(e.target.value)}
+                className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                เลขบัญชี / เบอร์ PromptPay
+              </label>
+              <input
+                type="text"
+                required
+                value={accountNumber}
+                onChange={(e) => setAccountNumber(e.target.value)}
+                placeholder="08X-XXX-XXXX"
+                className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                ชื่อบัญชี
+              </label>
+              <input
+                type="text"
+                required
+                value={accountName}
+                onChange={(e) => setAccountName(e.target.value)}
+                className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsWithdrawOpen(false)}
+                className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-semibold"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700"
+              >
+                ยืนยันถอนเงิน
               </button>
             </div>
           </form>

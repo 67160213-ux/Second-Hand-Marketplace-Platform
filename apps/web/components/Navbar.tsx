@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { clearAuthSession } from "@/lib/auth";
+import { API_URL } from "@/lib/api";
 import {
   Sparkles,
   ShoppingCart,
@@ -83,6 +84,20 @@ export function Navbar() {
           roles = [];
         }
         setIsAdmin(hasToken && Array.isArray(roles) && roles.includes("ADMIN"));
+
+        const tk = localStorage.getItem("token");
+        if (tk) {
+          fetch(`${API_URL}/notifications/me`, {
+            headers: { Authorization: `Bearer ${tk}` },
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((json) => {
+              if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
+                setNotifications(json.data);
+              }
+            })
+            .catch(() => {});
+        }
 
         const cartRaw = localStorage.getItem("handtoyou_cart");
         if (cartRaw) {

@@ -125,6 +125,14 @@ export default function LoginPage() {
                 className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
+            <div className="text-right mt-1">
+              <Link
+                href="/forgot-password"
+                className="text-xs font-semibold text-blue-600 hover:underline"
+              >
+                ลืมรหัสผ่าน? (Forgot Password)
+              </Link>
+            </div>
           </div>
 
           <button

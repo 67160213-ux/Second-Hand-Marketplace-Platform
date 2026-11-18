@@ -151,3 +151,49 @@ async def upload_product_image(
     )
     return ResponseEnvelope(success=True, data=img_item)
 
+
+@router.post(
+    "/products/upload-image",
+    response_model=ResponseEnvelope[dict],
+    summary="Upload product image to local/object storage with prohibited item screening",
+)
+async def upload_standalone_product_image(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+):
+    import os
+    import uuid
+    from services.api.src.domains.catalog.prohibited_items import check_prohibited_image
+
+    if file.content_type not in ["image/jpeg", "image/png", "image/webp", "image/jpg"]:
+        raise ValidationException("Invalid image format. Allowed: JPEG, PNG, WebP.")
+    contents = await file.read()
+    if len(contents) > 10 * 1024 * 1024:
+        raise ValidationException("Image file size exceeds maximum limit of 10MB.")
+
+    check = await check_prohibited_image(
+        image_bytes=contents,
+        filename=file.filename or "",
+        use_vision_llm=True,
+    )
+    if check.get("is_prohibited"):
+        raise ValidationException(message=check["message"], details=check)
+
+    ext = os.path.splitext(file.filename or "img.jpg")[1].lower() or ".jpg"
+    if ext not in [".jpg", ".jpeg", ".png", ".webp"]:
+        ext = ".jpg"
+    os.makedirs("uploads/products", exist_ok=True)
+    fname = f"{uuid.uuid4().hex}{ext}"
+    fpath = os.path.join("uploads", "products", fname)
+    with open(fpath, "wb") as f:
+        f.write(contents)
+
+    return ResponseEnvelope(
+        success=True,
+        data={
+            "image_url": f"http://localhost:8000/uploads/products/{fname}",
+            "relative_url": f"/uploads/products/{fname}",
+            "filename": fname,
+        },
+    )
+

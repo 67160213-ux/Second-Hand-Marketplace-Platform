@@ -1,0 +1,74 @@
+import { test, expect } from "@playwright/test";
+
+test.describe("Production Completeness Features (Storage, KYC, Disputes, Payouts, Forgot Password, Notifications)", () => {
+  test("1. Forgot Password page renders and password-reset API works", async ({ page, request }) => {
+    await page.goto("http://localhost:3000/forgot-password");
+    await expect(page.getByRole("heading", { name: "กู้คืนรหัสผ่าน" })).toBeVisible();
+
+    const res = await request.post("http://localhost:8000/api/v1/auth/password-reset/request", {
+      data: { email: "seller.somchai@example.com" },
+    });
+    expect(res.ok()).toBeTruthy();
+  });
+
+  test("2. Standalone image upload saves file and returns accessible URL", async ({ request }) => {
+    const loginRes = await request.post("http://localhost:8000/api/v1/auth/login", {
+      data: { email: "seller.somchai@example.com", password: "Password123!" },
+    });
+    const token = (await loginRes.json()).data.access_token;
+
+    const pngBase64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const buffer = Buffer.from(pngBase64, "base64");
+
+    const upRes = await request.post("http://localhost:8000/api/v1/products/upload-image", {
+      headers: { Authorization: `Bearer ${token}` },
+      multipart: {
+        file: { name: "iphone_sample.png", mimeType: "image/png", buffer },
+      },
+    });
+    expect(upRes.ok()).toBeTruthy();
+    const upJson = await upRes.json();
+    expect(upJson.data.relative_url).toContain("/uploads/products/");
+  });
+
+  test("3. Payouts & Real Notifications APIs return live DB data for authenticated user", async ({
+    request,
+  }) => {
+    const loginRes = await request.post("http://localhost:8000/api/v1/auth/login", {
+      data: { email: "seller.somchai@example.com", password: "Password123!" },
+    });
+    const token = (await loginRes.json()).data.access_token;
+
+    const payoutRes = await request.get("http://localhost:8000/api/v1/payouts/me", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(payoutRes.ok()).toBeTruthy();
+    const payoutJson = await payoutRes.json();
+    expect(typeof payoutJson.data.net_withdrawable).toBe("number");
+
+    const notifRes = await request.get("http://localhost:8000/api/v1/notifications/me", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(notifRes.ok()).toBeTruthy();
+    const notifJson = await notifRes.json();
+    expect(Array.isArray(notifJson.data)).toBe(true);
+  });
+
+  test("4. Admin KYC & Disputes endpoints enforce ADMIN-only access", async ({ request }) => {
+    const sellerLogin = await request.post("http://localhost:8000/api/v1/auth/login", {
+      data: { email: "seller.somchai@example.com", password: "Password123!" },
+    });
+    const sellerToken = (await sellerLogin.json()).data.access_token;
+
+    const forbiddenKyc = await request.get("http://localhost:8000/api/v1/admin/kyc-requests", {
+      headers: { Authorization: `Bearer ${sellerToken}` },
+    });
+    expect(forbiddenKyc.status()).toBe(403);
+
+    const forbiddenDisp = await request.get("http://localhost:8000/api/v1/admin/disputes", {
+      headers: { Authorization: `Bearer ${sellerToken}` },
+    });
+    expect(forbiddenDisp.status()).toBe(403);
+  });
+});

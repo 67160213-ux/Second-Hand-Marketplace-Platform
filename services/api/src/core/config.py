@@ -69,6 +69,16 @@ class Settings(BaseSettings):
     PLATFORM_FEE_PERCENTAGE: float = 2.5
     PDPA_CONSENT_VERSION: str = "1.0"
 
+    # Optional External Integrations (Plug-in via .env for Production)
+    SLIPOK_BRANCH_ID: str = ""
+    SLIPOK_API_KEY: str = ""
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = "noreply@handtoyou.local"
+    THAILAND_POST_API_KEY: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

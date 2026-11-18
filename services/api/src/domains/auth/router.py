@@ -121,7 +121,22 @@ async def request_password_reset(
     token = None
     if user:
         token = AuthService.create_password_reset_token(user.id)
-        # In production this token is sent via email; returned here for verification & development
+        if settings.SMTP_HOST and settings.SMTP_USER and token:
+            try:
+                import smtplib
+                from email.message import EmailMessage
+
+                msg = EmailMessage()
+                msg["Subject"] = "2HandToYou — รหัสกู้คืนรหัสผ่าน (Password Reset)"
+                msg["From"] = settings.SMTP_FROM
+                msg["To"] = user.email
+                msg.set_content(f"รหัสกู้คืนรหัสผ่านของคุณคือ:\n\n{token}\n\nนำรหัสนี้ไปกรอกในหน้า Forgot Password เพื่อตั้งรหัสผ่านใหม่ครับ")
+                with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=5) as server:
+                    server.starttls()
+                    server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+                    server.send_message(msg)
+            except Exception:
+                pass
     return ResponseEnvelope(
         success=True,
         data={

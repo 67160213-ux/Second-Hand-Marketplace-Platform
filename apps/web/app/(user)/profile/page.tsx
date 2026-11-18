@@ -36,6 +36,71 @@ export default function ProfilePage() {
   const [myListings, setMyListings] = useState<any[]>([]);
   const [wishlistItems, setWishlistItems] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<"LISTINGS" | "WISHLIST">("LISTINGS");
+  const [editingListing, setEditingListing] = useState<any | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingListing) return;
+    const token = localStorage.getItem("token");
+    const newPrice = parseFloat(editPrice);
+    if (!editTitle.trim() || isNaN(newPrice) || newPrice <= 0) return;
+
+    try {
+      const res = await fetch(`${API_URL}/products/${editingListing.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ title: editTitle.trim(), price: newPrice }),
+      });
+      if (res.ok) {
+        setMyListings((prev) =>
+          prev.map((x) =>
+            x.id === editingListing.id ? { ...x, title: editTitle.trim(), price: newPrice } : x
+          )
+        );
+      }
+    } catch {
+      // ignore
+    } finally {
+      setEditingListing(null);
+    }
+  };
+
+  const handleMarkSold = async (id: string) => {
+    const token = localStorage.getItem("token");
+    try {
+      await fetch(`${API_URL}/products/${id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ status: "SOLD" }),
+      });
+      setMyListings((prev) =>
+        prev.map((x) => (x.id === id ? { ...x, status: "SOLD" } : x))
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDeleteListing = async (id: string) => {
+    const token = localStorage.getItem("token");
+    try {
+      await fetch(`${API_URL}/products/${id}`, {
+        method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      setMyListings((prev) => prev.filter((x) => x.id !== id));
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     // Load profile from API if authenticated
@@ -267,26 +332,111 @@ export default function ProfilePage() {
         </div>
 
         {activeTab === "LISTINGS" ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {myListings.map((item) => (
-              <ProductCard
-                key={item.id}
-                id={item.id}
-                title={item.title}
-                price={Number(item.price)}
-                originalPrice={
-                  item.original_price ? Number(item.original_price) : undefined
-                }
-                imageUrl={
-                  item.images?.[0]?.thumbnail_url ||
-                  item.images?.[0]?.image_url ||
-                  "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=600&auto=format&fit=crop"
-                }
-                conditionCode={item.condition_code || "LIKE_NEW"}
-                locationProvince={item.location_province || "Bangkok"}
-                sellerRating={item.seller_rating || 4.95}
-              />
-            ))}
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {myListings.map((item) => (
+                <div key={item.id} className="space-y-2">
+                  <ProductCard
+                    id={item.id}
+                    title={item.title}
+                    price={Number(item.price)}
+                    originalPrice={
+                      item.original_price ? Number(item.original_price) : undefined
+                    }
+                    imageUrl={
+                      item.images?.[0]?.thumbnail_url ||
+                      item.images?.[0]?.image_url ||
+                      "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=600&auto=format&fit=crop"
+                    }
+                    conditionCode={item.condition_code || "LIKE_NEW"}
+                    locationProvince={item.location_province || "Bangkok"}
+                    sellerRating={item.seller_rating || 4.95}
+                  />
+                  {isLoggedIn && (
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingListing(item);
+                          setEditTitle(item.title);
+                          setEditPrice(String(item.price));
+                        }}
+                        className="flex-1 py-1.5 px-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 transition"
+                      >
+                        ✏️ แก้ไข
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMarkSold(item.id)}
+                        disabled={item.status === "SOLD"}
+                        className="flex-1 py-1.5 px-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition disabled:opacity-50"
+                      >
+                        {item.status === "SOLD" ? "ขายแล้ว" : "✓ ปิดการขาย"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteListing(item.id)}
+                        className="py-1.5 px-2.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition"
+                      >
+                        ลบ
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {editingListing && (
+              <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+                <form
+                  onSubmit={handleSaveEdit}
+                  className="bg-white rounded-2xl border border-slate-200 p-6 max-w-md w-full space-y-4 shadow-xl"
+                >
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    แก้ไขประกาศสินค้า
+                  </h3>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      ชื่อสินค้า
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      ราคา (บาท)
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      value={editPrice}
+                      onChange={(e) => setEditPrice(e.target.value)}
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingListing(null)}
+                      className="px-4 py-2 text-xs font-semibold border border-slate-200 rounded-xl"
+                    >
+                      ยกเลิก
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-4 py-2 text-xs font-bold bg-blue-600 text-white rounded-xl hover:bg-blue-700"
+                    >
+                      บันทึกการแก้ไข
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
           </div>
         ) : wishlistItems.length === 0 ? (
           <div className="py-12 text-center space-y-3">

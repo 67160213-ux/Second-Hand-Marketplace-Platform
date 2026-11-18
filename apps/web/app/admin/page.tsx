@@ -20,26 +20,37 @@ import { API_URL } from "@/lib/api";
 
 export default function AdminDashboardPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"AI_QUEUE" | "REPORTS" | "KYC">("AI_QUEUE");
+  const [activeTab, setActiveTab] = useState<"AI_QUEUE" | "DISPUTES" | "KYC">("AI_QUEUE");
   const [authStatus, setAuthStatus] = useState<"LOADING" | "AUTHORIZED" | "UNAUTHORIZED">("LOADING");
   const [queueFilter, setQueueFilter] = useState<"ALL" | "LUXURY_AUTHENTICITY" | "PRICE_SCAM_ANOMALY">("ALL");
   const [lastSyncedAt, setLastSyncedAt] = useState<string>("");
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [disputes, setDisputes] = useState<any[]>([]);
 
   const fetchFlaggedQueue = async (tokenStr?: string | null) => {
     const tk = tokenStr || (typeof window !== "undefined" ? localStorage.getItem("token") : null);
     if (!tk) return;
     setIsRefreshing(true);
     try {
-      const r = await fetch(`${API_URL}/admin/flagged-products`, {
-        headers: { Authorization: `Bearer ${tk}` },
-      });
-      const json = r.ok ? await r.json() : null;
+      const [rFlags, rKyc, rDisputes] = await Promise.all([
+        fetch(`${API_URL}/admin/flagged-products`, { headers: { Authorization: `Bearer ${tk}` } }),
+        fetch(`${API_URL}/admin/kyc-requests`, { headers: { Authorization: `Bearer ${tk}` } }),
+        fetch(`${API_URL}/admin/disputes`, { headers: { Authorization: `Bearer ${tk}` } }),
+      ]);
+      const json = rFlags.ok ? await rFlags.json() : null;
       if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
         setFlaggedItems((prev) => {
           const existingIds = new Set(json.data.map((x: any) => x.id));
           return [...json.data, ...prev.filter((x) => !existingIds.has(x.id))];
         });
+      }
+      const kycJson = rKyc.ok ? await rKyc.json() : null;
+      if (kycJson?.success && Array.isArray(kycJson.data) && kycJson.data.length > 0) {
+        setKycQueue(kycJson.data);
+      }
+      const dispJson = rDisputes.ok ? await rDisputes.json() : null;
+      if (dispJson?.success && Array.isArray(dispJson.data)) {
+        setDisputes(dispJson.data);
       }
       setLastSyncedAt(new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
     } catch {
@@ -150,9 +161,54 @@ export default function AdminDashboardPage() {
     );
   };
 
-  const handleKycAction = (kycId: string, action: "VERIFIED" | "REJECTED") => {
+  const handleKycAction = async (kycId: string, action: "VERIFIED" | "REJECTED") => {
+    const target = kycQueue.find((k: any) => k.id === kycId) as any;
+    if (target?.is_real_db && typeof window !== "undefined") {
+      const token = localStorage.getItem("token");
+      if (token) {
+        try {
+          await fetch(`${API_URL}/admin/kyc-requests/${kycId}/action`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ action }),
+          });
+        } catch {
+          // ignore
+        }
+      }
+    }
     setKycQueue((prev) =>
       prev.map((k) => (k.id === kycId ? { ...k, status: action } : k))
+    );
+  };
+
+  const handleResolveDispute = async (disputeId: string, action: "REFUND_BUYER" | "RELEASE_SELLER") => {
+    if (typeof window !== "undefined") {
+      const token = localStorage.getItem("token");
+      if (token) {
+        try {
+          await fetch(`${API_URL}/admin/disputes/${disputeId}/resolve`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ action }),
+          });
+        } catch {
+          // ignore
+        }
+      }
+    }
+    setDisputes((prev) =>
+      prev.map((d) =>
+        d.id === disputeId
+          ? { ...d, status: action === "REFUND_BUYER" ? "REFUNDED" : "RESOLVED" }
+          : d
+      )
     );
   };
 
@@ -227,7 +283,9 @@ export default function AdminDashboardPage() {
           <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
             Pending KYC
           </span>
-          <div className="text-2xl font-black text-amber-600">2 Requests</div>
+          <div className="text-2xl font-black text-amber-600">
+            {kycQueue.filter((k) => k.status === "SUBMITTED").length} Requests
+          </div>
           <div className="text-[11px] text-slate-400">Seller ID documents</div>
         </div>
 
@@ -235,8 +293,10 @@ export default function AdminDashboardPage() {
           <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
             Active Disputes
           </span>
-          <div className="text-2xl font-black text-slate-900">0 Disputes</div>
-          <div className="text-[11px] text-emerald-600 font-medium">Escrow safe</div>
+          <div className="text-2xl font-black text-slate-900">
+            {disputes.filter((d) => d.status === "OPEN").length} Disputes
+          </div>
+          <div className="text-[11px] text-emerald-600 font-medium">Escrow protected</div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-1">
@@ -271,7 +331,19 @@ export default function AdminDashboardPage() {
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          Seller KYC Verifications (2)
+          Seller KYC Verifications ({kycQueue.filter((k) => k.status === "SUBMITTED").length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("DISPUTES")}
+          className={`pb-3 px-4 text-sm font-bold border-b-2 transition ${
+            activeTab === "DISPUTES"
+              ? "border-blue-600 text-blue-600"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          Escrow Disputes ({disputes.filter((d) => d.status === "OPEN").length})
         </button>
       </div>
 
@@ -411,6 +483,57 @@ export default function AdminDashboardPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Tab 3: Escrow Disputes */}
+      {activeTab === "DISPUTES" && (
+        <div className="space-y-4">
+          {disputes.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
+              ไม่มีข้อพิพาท Escrow ค้างอยู่ในระบบขณะนี้
+            </div>
+          ) : (
+            disputes.map((d) => (
+              <div
+                key={d.id}
+                className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <div className="text-xs font-bold text-slate-400">
+                    Order #{d.order_number} • {d.created_at}
+                  </div>
+                  <div className="text-base font-extrabold text-slate-900">
+                    {d.dispute_reason}
+                  </div>
+                  <div className="text-sm font-bold text-blue-600">
+                    Escrow Amount: ฿{Number(d.total_amount || 0).toLocaleString()}
+                  </div>
+                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
+                    Status: {d.status}
+                  </span>
+                </div>
+                {d.status === "OPEN" && (
+                  <div className="flex gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleResolveDispute(d.id, "REFUND_BUYER")}
+                      className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition"
+                    >
+                      คืนเงินผู้ซื้อ (Refund)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleResolveDispute(d.id, "RELEASE_SELLER")}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition"
+                    >
+                      ปล่อยเงินผู้ขาย (Release)
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
         </div>
       )}
 

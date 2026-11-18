@@ -394,6 +394,24 @@ export default function SellPage() {
     const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
 
     try {
+      let finalImageUrl = imageUrl.trim();
+      if (uploadedImageFile && token) {
+        const upForm = new FormData();
+        upForm.append("file", uploadedImageFile);
+        const upRes = await fetch(`${API_URL}/products/upload-image`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: upForm,
+        });
+        const upJson = await upRes.json();
+        if (!upRes.ok || !upJson?.success) {
+          setPublishError(upJson?.error?.message || "อัปโหลดรูปภาพไม่สำเร็จ หรือพบสินค้าต้องห้าม");
+          setIsPublishing(false);
+          return;
+        }
+        finalImageUrl = upJson.data.image_url;
+      }
+
       const payload = {
         title: title.trim(),
         description: generatedDescription || `${brand} ${model} in ${condition} condition.`,
@@ -403,14 +421,16 @@ export default function SellPage() {
         condition_id: condition || (conditions[0]?.id ?? "cond-likenew"),
         location_province: "Bangkok",
         location_district: "Pathum Wan",
-        images: [
-          {
-            image_url: imageUrl,
-            thumbnail_url: imageUrl,
-            is_primary: true,
-            display_order: 1,
-          },
-        ],
+        images: finalImageUrl
+          ? [
+              {
+                image_url: finalImageUrl,
+                thumbnail_url: finalImageUrl,
+                is_primary: true,
+                display_order: 1,
+              },
+            ]
+          : [],
       };
 
       const res = await fetch(`${API_URL}/products`, {
