@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 import uuid
 from typing import List, Optional
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from services.api.src.core.database import get_db
@@ -854,8 +854,11 @@ async def verify_payment_slip(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    import hashlib
     import httpx
+    import numpy as np
     from services.api.src.core.config import settings
+    from services.api.src.models.commerce import UsedSlipRef
 
     order = await db.get(Order, order_id)
     if not order:
@@ -867,8 +870,34 @@ async def verify_payment_slip(
     if len(contents) < 100:
         raise ValidationException("Invalid slip image file.")
 
-    verification_mode = "LOCAL_SLIP_GUARD"
-    slip_ref = f"SLIP-{order.order_number}"
+    img_sha = hashlib.sha256(contents).hexdigest()
+    verification_mode = "LOCAL_MINIQR_ANTI_DUPLICATE"
+    slip_ref = f"SHA-{img_sha[:24]}"
+
+    # 1. Decode Thai Bank MiniQR from slip image using OpenCV (0 THB, zero external API)
+    try:
+        import cv2
+
+        arr = np.frombuffer(contents, np.uint8)
+        img_cv = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if img_cv is not None:
+            qr_data, _, _ = cv2.QRCodeDetector().detectAndDecode(img_cv)
+            if qr_data and len(qr_data.strip()) >= 12:
+                slip_ref = qr_data.strip()[:120]
+    except Exception:
+        pass
+
+    # 2. Anti-Duplicate Slip Replay Check in PostgreSQL
+    dup_res = await db.execute(
+        select(UsedSlipRef).where(
+            or_(UsedSlipRef.trans_ref == slip_ref, UsedSlipRef.image_sha256 == img_sha)
+        )
+    )
+    existing_slip = dup_res.scalar_one_or_none()
+    if existing_slip and existing_slip.order_id != order.id:
+        raise ValidationException(
+            "🚫 สลิปนี้ถูกใช้งานไปแล้วในระบบ (ตรวจพบการนำสลิปเดิมมาใช้ซ้ำ)"
+        )
 
     if settings.SLIPOK_API_KEY and settings.SLIPOK_BRANCH_ID:
         try:
@@ -887,7 +916,17 @@ async def verify_payment_slip(
         except ValidationException:
             raise
         except Exception:
-            verification_mode = "LOCAL_SLIP_GUARD_FALLBACK"
+            verification_mode = "LOCAL_MINIQR_FALLBACK"
+
+    if not existing_slip:
+        db.add(
+            UsedSlipRef(
+                trans_ref=slip_ref,
+                image_sha256=img_sha,
+                order_id=order.id,
+                amount=float(order.total_amount),
+            )
+        )
 
     order.status = "PAID_ESCROW"
     await db.commit()
@@ -897,7 +936,103 @@ async def verify_payment_slip(
             "order_id": order.id,
             "order_status": order.status,
             "slip_ref": slip_ref,
+            "anti_duplicate": "VERIFIED_UNIQUE",
             "verification_mode": verification_mode,
+        },
+    )
+
+
+class BankWebhookPayload(BaseModel):
+    message: str = Field(..., min_length=3, description="Raw notification text from Android banking app")
+    amount: Optional[float] = Field(None, gt=0)
+
+
+@router.post(
+    "/payments/bank-webhook",
+    response_model=ResponseEnvelope[dict],
+    summary="Auto-confirm exact-price PENDING_PAYMENT order from Android Bank Notification Webhook (0 THB)",
+)
+async def receive_bank_notification_webhook(
+    payload: BankWebhookPayload,
+    x_webhook_secret: Optional[str] = Header(None),
+    db: AsyncSession = Depends(get_db),
+):
+    import re
+    from services.api.src.core.config import settings
+    from services.api.src.models.moderation import Notification
+
+    if not x_webhook_secret or x_webhook_secret != settings.BANK_WEBHOOK_SECRET:
+        raise ForbiddenException("Invalid bank webhook secret.")
+
+    detected_amount = payload.amount
+    if detected_amount is None:
+        m = re.search(r"(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)", payload.message)
+        if m:
+            detected_amount = float(m.group(1).replace(",", ""))
+
+    if not detected_amount or detected_amount <= 0:
+        raise ValidationException("ไม่พบยอดเงินในข้อความแจ้งเตือนธนาคาร")
+
+    res = await db.execute(
+        select(Order)
+        .where(Order.status == "PENDING_PAYMENT")
+        .order_by(Order.created_at.desc())
+        .limit(50)
+    )
+    candidates = [
+        o for o in res.scalars().all() if abs(float(o.total_amount) - detected_amount) < 0.01
+    ]
+
+    if len(candidates) == 1:
+        matched_order = candidates[0]
+        matched_order.status = "PAID_ESCROW"
+        db.add(
+            Notification(
+                user_id=matched_order.buyer_id,
+                type="PAYMENT_AUTO_CONFIRMED",
+                title=f"✅ ยืนยันยอดโอนอัตโนมัติ (฿{detected_amount:,.2f})",
+                body=f"ออเดอร์ {matched_order.order_number} เข้าสู่ระบบ Escrow แล้ว",
+                link_url="/orders",
+            )
+        )
+        db.add(
+            Notification(
+                user_id=matched_order.seller_id,
+                type="ORDER_PAID_ESCROW",
+                title=f"📦 มีออเดอร์ชำระเงินแล้ว {matched_order.order_number}",
+                body=f"ยอด ฿{detected_amount:,.2f} อยู่ใน Escrow กรุณาจัดส่งสินค้า",
+                link_url="/orders",
+            )
+        )
+        await db.commit()
+        return ResponseEnvelope(
+            success=True,
+            data={
+                "matched": True,
+                "order_id": matched_order.id,
+                "order_number": matched_order.order_number,
+                "amount": detected_amount,
+                "status": "PAID_ESCROW",
+            },
+        )
+
+    if len(candidates) > 1:
+        return ResponseEnvelope(
+            success=True,
+            data={
+                "matched": False,
+                "amount": detected_amount,
+                "collision_count": len(candidates),
+                "reason": "พบหลายออเดอร์รอยอดเงินเดียวกัน กรุณาใช้สลิปยืนยัน",
+            },
+        )
+
+    return ResponseEnvelope(
+        success=True,
+        data={
+            "matched": False,
+            "amount": detected_amount,
+            "reason": "ไม่พบออเดอร์ที่รอชำระยอดนี้",
         },
     )
 

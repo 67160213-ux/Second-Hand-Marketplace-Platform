@@ -211,3 +211,18 @@ class PayoutRequest(Base):
         DateTime(timezone=True), default=utc_now, nullable=False
     )
 
+
+class UsedSlipRef(Base):
+    __tablename__ = "used_slip_refs"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    trans_ref: Mapped[str] = mapped_column(String(128), unique=True, nullable=False, index=True)
+    image_sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    order_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+

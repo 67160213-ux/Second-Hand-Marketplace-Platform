@@ -101,4 +101,22 @@ test.describe("Production Completeness Features (Storage, KYC, Disputes, Payouts
     expect(verOtp.ok()).toBeTruthy();
     expect((await verOtp.json()).data.phone).toBe("0891234567");
   });
+
+  test("6. Free Auto Bank Webhook rejects invalid secret (403) and parses exact THB amount", async ({
+    request,
+  }) => {
+    const badRes = await request.post("http://localhost:8000/api/v1/payments/bank-webhook", {
+      headers: { "x-webhook-secret": "wrong-secret" },
+      data: { message: "เงินเข้าบัญชี 99,999.00 บาท" },
+    });
+    expect(badRes.status()).toBe(403);
+
+    const okRes = await request.post("http://localhost:8000/api/v1/payments/bank-webhook", {
+      headers: { "x-webhook-secret": "handtoyou-bank-webhook-secret" },
+      data: { message: "เงินเข้าบัญชี 99,999.00 บาท จาก SCB" },
+    });
+    expect(okRes.ok()).toBeTruthy();
+    const okJson = await okRes.json();
+    expect(okJson.data.amount).toBe(99999);
+  });
 });

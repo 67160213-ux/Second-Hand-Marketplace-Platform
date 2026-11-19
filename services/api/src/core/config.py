@@ -80,6 +80,7 @@ class Settings(BaseSettings):
     SMTP_FROM: str = "noreply@handtoyou.local"
     THAILAND_POST_API_KEY: str = ""
     SMS_WEBHOOK_URL: str = ""
+    BANK_WEBHOOK_SECRET: str = "handtoyou-bank-webhook-secret"
 
     # Cloud Object Storage (S3 / Cloudflare R2 / MinIO - falls back to local disk when empty)
     S3_ENDPOINT_URL: str = ""
