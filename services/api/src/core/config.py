@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     HUGGINGFACE_API_TOKEN: str = ""
 
     # Platform Defaults
+    PUBLIC_API_URL: str = "http://localhost:8000"
     DEFAULT_CURRENCY: str = "THB"
     PLATFORM_FEE_PERCENTAGE: float = 2.5
     PDPA_CONSENT_VERSION: str = "1.0"

@@ -1,0 +1,35 @@
+# Production Override: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: handtoyou-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - web
+    networks:
+      - handtoyou-network
+
+  api:
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=false
+
+  postgres:
+    ports: [] # Do not expose PostgreSQL directly to the internet in production
+
+  redis:
+    ports: [] # Do not expose Redis directly to the internet in production
+
+volumes:
+  caddy_data:
+  caddy_config:

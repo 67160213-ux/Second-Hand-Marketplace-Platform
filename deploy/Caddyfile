@@ -1,0 +1,19 @@
+{$DOMAIN:localhost} {
+    encode gzip zstd
+
+    # API & WebSocket & Uploaded Media -> FastAPI
+    handle /api/* {
+        reverse_proxy api:8000
+    }
+    handle /uploads/* {
+        reverse_proxy api:8000
+    }
+    handle /health {
+        reverse_proxy api:8000
+    }
+
+    # Buyer & Seller Web Frontend -> Next.js
+    handle {
+        reverse_proxy web:3000
+    }
+}

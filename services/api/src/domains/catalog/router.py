@@ -221,7 +221,7 @@ async def upload_standalone_product_image(
     return ResponseEnvelope(
         success=True,
         data={
-            "image_url": f"http://localhost:8000/uploads/products/{fname}",
+            "image_url": f"{settings.PUBLIC_API_URL.rstrip('/')}/uploads/products/{fname}",
             "relative_url": f"/uploads/products/{fname}",
             "filename": fname,
             "storage": "LOCAL_DISK",
