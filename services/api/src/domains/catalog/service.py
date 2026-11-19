@@ -146,6 +146,22 @@ class CatalogService:
                 details=violation,
             )
 
+        try:
+            from services.api.src.domains.ai.local_models.text_safety_inspector import (
+                inspect_text,
+            )
+
+            ml_text = inspect_text(f"{data.title} {data.description}", data.category_id)
+            if ml_text.get("status") == "BLOCKED":
+                raise ValidationException(
+                    message=f"🚫 บล็อกโดย Local NLP Safety AI: {'; '.join(ml_text.get('reasons', []))}",
+                    details=ml_text,
+                )
+        except ValidationException:
+            raise
+        except Exception:
+            pass
+
         for img_in in data.images:
             img_check = await check_prohibited_image(
                 image_url=img_in.image_url,
@@ -274,6 +290,22 @@ class CatalogService:
                 message=violation["message"],
                 details=violation,
             )
+
+        try:
+            from services.api.src.domains.ai.local_models.text_safety_inspector import (
+                inspect_text,
+            )
+
+            ml_text = inspect_text(f"{data.title} {data.description}", data.category_id)
+            if ml_text.get("status") == "BLOCKED":
+                raise ValidationException(
+                    message=f"🚫 บล็อกโดย Local NLP Safety AI: {'; '.join(ml_text.get('reasons', []))}",
+                    details=ml_text,
+                )
+        except ValidationException:
+            raise
+        except Exception:
+            pass
 
         for img_in in data.images:
             img_check = await check_prohibited_image(

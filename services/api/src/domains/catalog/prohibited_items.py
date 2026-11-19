@@ -158,6 +158,21 @@ def check_prohibited_listing(
     return None
 
 
+def _map_yolo_cat(yolo_cat: str) -> Dict:
+    mapping = {
+        "WEAPON": "WEAPONS",
+        "DRUG": "DRUGS",
+        "COUNTERFEIT": "COUNTERFEIT",
+        "CONTROLLED_GOODS": "CONTROLLED_GOODS",
+        "ANIMAL": "WILDLIFE",
+        "ILLEGAL_DOCS": "CURRENCY_DOCUMENTS",
+        "GAMBLING": "GAMBLING",
+        "HAZARDOUS": "HAZARDOUS",
+    }
+    code = mapping.get(yolo_cat.upper(), "WEAPONS")
+    return next((c for c in PROHIBITED_CATEGORIES if c["code"] == code), PROHIBITED_CATEGORIES[0])
+
+
 async def check_prohibited_image(
     image_bytes: Optional[bytes] = None,
     filename: str = "",
@@ -197,6 +212,56 @@ async def check_prohibited_image(
                     raw_bytes = img_resp.content
         except Exception:
             raw_bytes = None
+
+    # Step 2.5: Primary Local YOLOv8 Multi-Model Inspector (Fast CPU inference ~150-300ms)
+    if raw_bytes:
+        try:
+            from services.api.src.domains.ai.local_models.image_safety_inspector import (
+                inspect_single_image,
+            )
+
+            yolo_res = inspect_single_image(raw_bytes, filename or "image.jpg")
+            if yolo_res.get("status") in ("BLOCKED", "PENDING_REVIEW") and yolo_res.get("reasons"):
+                reasons = yolo_res.get("reasons") or ["ตรวจพบวัตถุต้องห้ามจากภาพถ่าย"]
+                reason_str = reasons[0]
+                cat_code = "WEAPONS"
+                for key, mapped in [
+                    ("WEAPON", "WEAPONS"),
+                    ("อาวุธ", "WEAPONS"),
+                    ("DRUG", "DRUGS"),
+                    ("ยาเสพติด", "DRUGS"),
+                    ("ANIMAL", "WILDLIFE"),
+                    ("สัตว์", "WILDLIFE"),
+                    ("GAMBLING", "GAMBLING"),
+                    ("การพนัน", "GAMBLING"),
+                    ("ILLEGAL_DOCS", "CURRENCY_DOCUMENTS"),
+                    ("เงินตรา", "CURRENCY_DOCUMENTS"),
+                    ("เอกสาร", "CURRENCY_DOCUMENTS"),
+                    ("ธนบัตร", "CURRENCY_DOCUMENTS"),
+                    ("HAZARDOUS", "HAZARDOUS"),
+                    ("วัตถุอันตราย", "HAZARDOUS"),
+                    ("COUNTERFEIT", "COUNTERFEIT"),
+                    ("CONTROLLED_GOODS", "CONTROLLED_GOODS"),
+                ]:
+                    if key in reason_str:
+                        cat_code = mapped
+                        break
+                cat_info = next(
+                    (c for c in PROHIBITED_CATEGORIES if c["code"] == cat_code),
+                    PROHIBITED_CATEGORIES[0],
+                )
+                return {
+                    "is_prohibited": True,
+                    "category_code": cat_info["code"],
+                    "category_th": cat_info["name_th"],
+                    "category_en": cat_info["name_en"],
+                    "detected_object": reason_str[:120],
+                    "confidence": 0.92,
+                    "provider": "Local YOLOv8 Safety Inspector (6 Specialized Models)",
+                    "message": f"🚫 บล็อกภาพสินค้าต้องห้าม: {reason_str}",
+                }
+        except Exception:
+            pass
 
     # Step 3: Local Vision AI inspection via Ollama (moondream or qwen2.5vl)
     if raw_bytes and use_vision_llm:

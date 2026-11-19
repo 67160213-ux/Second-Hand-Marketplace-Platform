@@ -97,6 +97,24 @@ async def estimate_price(
     else:
         factors.append("ประเมินจากฐานราคากลางและค่าเสื่อมตามอายุ/สภาพสินค้า")
 
+    # 1.5 Blend with Kaidee Second-Hand ML Price Regressor (.joblib)
+    try:
+        from services.api.src.domains.ai.local_models.price_estimator import (
+            estimate_market_price,
+        )
+
+        ml_query = f"{request.brand or ''} {request.model or ''} {request.title or ''}".strip()
+        if ml_query:
+            ml_price = estimate_market_price(ml_query, request.category_id)
+            if ml_price and ml_price > 100:
+                blended_ml = round((result.suggested_price + ml_price) / 2, -2)
+                result.suggested_price = blended_ml
+                result.min_suggested_price = round(blended_ml * 0.88, -2)
+                result.max_suggested_price = round(blended_ml * 1.12, -2)
+                factors.append(f"โมเดล ML ตลาดมือสอง Kaidee: ฿{ml_price:,.0f}")
+    except Exception:
+        pass
+
     # 2. Adjust for Computer Vision Defect Grade (A, B, C, D) if provided
     grade = (request.defect_grade or "").strip().upper()
     grade_mult = {"A": 1.05, "B": 1.0, "C": 0.85, "D": 0.70}.get(grade)

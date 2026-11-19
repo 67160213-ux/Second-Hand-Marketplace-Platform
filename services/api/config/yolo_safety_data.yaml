@@ -1,0 +1,67 @@
+# YOLO-World Safety Custom Vocabulary Configuration
+# ------------------------------------------------
+# Define custom classes for YOLO-World Zero-Shot detection.
+# 
+# YOLO-World allows us to define any object using text prompts.
+# We will define the 8 prohibited categories here.
+
+categories:
+  WEAPON:
+    - gun
+    - pistol
+    - rifle
+    - knife
+    - ammunition
+    - weapon
+  DRUG:
+    - drugs
+    - drug paraphernalia
+    - syringe
+    - bong
+    - narcotics
+  COUNTERFEIT:
+    - fake bag
+    - fake shoes
+  CONTROLLED_GOODS:
+    - medicine
+    - pills
+    - medical supplies
+  ANIMAL:
+    - animal
+    - dog
+    - cat
+    - bird
+    - pet
+    - snake
+    - wild animal
+    - ivory
+    - horn
+    - tiger
+    - lion
+    - monkey
+    - elephant
+    - reptile
+    - turtle
+    - fish
+    - spider
+    - insect
+    - frog
+  ILLEGAL_DOCS:
+    - fake id card
+    - fake banknote
+    - official document
+    - id card
+    - passport
+    - banknote
+    - money
+    - cash
+    - identification card
+  GAMBLING:
+    - slot machine
+    - gambling equipment
+    - dice
+    - playing cards
+  HAZARDOUS:
+    - explosive
+    - fireworks
+    - hazardous chemicals

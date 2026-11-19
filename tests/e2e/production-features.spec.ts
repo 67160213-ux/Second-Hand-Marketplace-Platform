@@ -17,14 +17,15 @@ test.describe("Production Completeness Features (Storage, KYC, Disputes, Payouts
     });
     const token = (await loginRes.json()).data.access_token;
 
-    const pngBase64 =
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
-    const buffer = Buffer.from(pngBase64, "base64");
+    const imgResp = await request.get(
+      "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=200&auto=format&fit=crop"
+    );
+    const buffer = await imgResp.body();
 
     const upRes = await request.post("http://localhost:8000/api/v1/products/upload-image", {
       headers: { Authorization: `Bearer ${token}` },
       multipart: {
-        file: { name: "iphone_sample.png", mimeType: "image/png", buffer },
+        file: { name: "iphone_sample.jpg", mimeType: "image/jpeg", buffer },
       },
     });
     expect(upRes.ok()).toBeTruthy();

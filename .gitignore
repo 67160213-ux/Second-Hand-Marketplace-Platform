@@ -54,3 +54,7 @@ test-results/
 blob-report/
 playwright/.cache/
 
+# Large binary model weights & runtime uploads
+services/api/models/*.pt
+uploads/
+
