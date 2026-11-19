@@ -122,6 +122,22 @@ PROHIBITED_CATEGORIES: List[Dict] = [
 ]
 
 
+def _load_allowed_words() -> List[str]:
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[3] / "config" / "allowed_words.txt"
+    if not path.exists():
+        return []
+    words = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        w = line.strip().lower()
+        if w and not w.startswith("#"):
+            words.append(w)
+    return words
+
+
+GLOBAL_ALLOWED_WORDS = _load_allowed_words()
+
+
 def check_prohibited_listing(
     title: str,
     description: str = "",
@@ -135,6 +151,9 @@ def check_prohibited_listing(
     combined = f"{title} {description} {brand} {model}".lower()
     if not combined.strip():
         return None
+
+    for safe_word in GLOBAL_ALLOWED_WORDS:
+        combined = combined.replace(safe_word, "")
 
     for cat in PROHIBITED_CATEGORIES:
         cleaned = combined

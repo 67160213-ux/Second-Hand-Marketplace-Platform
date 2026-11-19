@@ -135,38 +135,63 @@ async def estimate_price(
 @router.post(
     "/describe",
     response_model=ResponseEnvelope[SmartDescriptionResponse],
-    summary="Generate high-converting title, description, and hashtags using Local LLM (Ollama) + Fallback",
+    summary="Generate high-converting title, description, and hashtags using Local LLM (Ollama) + Copywriter Prompt + Fallback",
 )
 async def generate_description(request: SmartDescriptionRequest):
+    from pathlib import Path
+
     fallback = await ai_provider.generate_description(request)
-    # Try Local Ollama LLM for rich natural Thai/EN synthesis
+    prompt_path = Path(__file__).resolve().parents[3] / "config" / "product_description_prompt.txt"
+    system_prompt = (
+        prompt_path.read_text(encoding="utf-8")
+        if prompt_path.exists()
+        else "คุณคือนักเขียนคำโฆษณามืออาชีพ เขียนคำอธิบายสินค้าเป็นภาษาไทยและอังกฤษเท่านั้น ห้ามเดาสเปกที่ไม่ได้ระบุ"
+    )
+
+    style = "social" if (request.target_style or "").lower() == "social" else "website"
+    product_name = " ".join(p for p in [request.brand or "", request.model or ""] if p).strip() or "สินค้ามือสองคุณภาพดี"
+    kw_parts = [
+        request.category_name or "",
+        f"สภาพ {request.condition_code}" if request.condition_code else "",
+        f"เกรดสภาพจากภาพ {request.defect_grade}" if request.defect_grade else "",
+        request.notes or "",
+        request.visual_summary or "",
+    ]
+    keywords_str = ", ".join(k.strip() for k in kw_parts if k and k.strip()) or "มือสองสภาพดี"
+    user_msg = (
+        f"ชื่อสินค้า = {product_name}\n"
+        f"คีย์เวิร์ด = {keywords_str}\n"
+        f"เป้าหมาย = {style}"
+    )
+
     try:
-        prompt = (
-            f"สร้างรายละเอียดสินค้ามือสองที่น่าสนใจเป็นภาษาไทย (ปนคำศัพท์สเปกภาษาอังกฤษ) พร้อมแฮชแท็ก 4-5 อัน\n"
-            f"แบรนด์: {request.brand or '-'}, รุ่น: {request.model or '-'}, หมวดหมู่: {request.category_name or '-'}, "
-            f"สภาพ: {request.condition_code or '-'}, หมายเหตุ: {request.notes or '-'}\n"
-            'ตอบเป็น JSON เท่านั้น: {"suggested_title":"...","suggested_description":"...","suggested_hashtags":["#..."]}'
-        )
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(timeout=6.0) as client:
             resp = await client.post(
                 f"{settings.OLLAMA_BASE_URL}/api/chat",
                 json={
                     "model": "qwen2.5:0.5b",
-                    "messages": [{"role": "user", "content": prompt}],
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_msg},
+                    ],
                     "stream": False,
-                    "format": "json",
-                    "options": {"temperature": 0.4, "num_predict": 220},
+                    "options": {"temperature": 0.35, "num_predict": 320, "num_gpu": 0},
                 },
             )
             if resp.status_code == 200:
-                content = resp.json().get("message", {}).get("content", "").strip()
-                parsed = json.loads(content)
-                if parsed.get("suggested_description"):
-                    fallback.suggested_title = parsed.get("suggested_title") or fallback.suggested_title
-                    fallback.suggested_description = parsed["suggested_description"]
-                    tags = parsed.get("suggested_hashtags")
-                    if isinstance(tags, list) and tags:
-                        fallback.suggested_hashtags = [str(t) for t in tags[:6]]
+                raw_text = resp.json().get("message", {}).get("content", "").strip()
+                # Post-processing: strip <think>, markdown, brackets, and leaked CJK characters
+                cleaned = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL)
+                cleaned = re.sub(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+", "", cleaned)
+                cleaned = cleaned.replace("**", "").replace("```", "").replace("[", "").replace("]", "").strip()
+
+                if len(cleaned) >= 30:
+                    found_tags = re.findall(r"#[^\s#]+", cleaned)
+                    desc_only = re.sub(r"(?:\s*#[^\s#]+)+\s*$", "", cleaned).strip()
+                    if desc_only:
+                        fallback.suggested_description = desc_only
+                    if found_tags:
+                        fallback.suggested_hashtags = found_tags[:6]
     except Exception:
         pass
     return ResponseEnvelope(success=True, data=fallback)

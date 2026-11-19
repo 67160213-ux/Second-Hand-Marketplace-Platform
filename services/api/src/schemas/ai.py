@@ -32,6 +32,9 @@ class SmartDescriptionRequest(BaseModel):
     condition_code: Optional[str] = None
     notes: Optional[str] = None
     image_urls: List[str] = Field(default_factory=list)
+    target_style: str = Field("website", description="'website' (formal/SEO) or 'social' (concise/bullets)")
+    defect_grade: Optional[str] = None
+    visual_summary: Optional[str] = None
 
 
 class SmartDescriptionResponse(BaseModel):

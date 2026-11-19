@@ -185,6 +185,8 @@ export default function SellPage() {
           model: model || "iPhone",
           condition_code: condition,
           notes: notes,
+          defect_grade: detectedDefectGrade || undefined,
+          visual_summary: aiPhotoScan?.background_forensics || undefined,
         }),
       });
       const data = await res.json();

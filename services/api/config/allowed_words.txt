@@ -1,0 +1,22 @@
+# คำปกติที่มีคำหยาบ/คำต้องห้ามเป็นส่วนหนึ่งของคำ — จะถูก "ข้าม" ก่อนตรวจ (ใช้ร่วมกับ banned_words.txt และ restricted_terms.txt)
+# บรรทัดละ 1 คำ, บรรทัดที่ขึ้นต้นด้วย # คือคอมเมนต์
+หีบ
+สัดส่วน
+สัดทัด
+ห่าง
+ห่าน
+แม่งาน
+เหี้ยม
+
+# --- คำปกติที่ไปชน restricted_terms.txt (fake ที่หมายถึงวัสดุ/ของตกแต่งจริง ๆ) ---
+fake leather
+fake plant
+fake flower
+fake fur
+fake nail
+fake eyelash
+kuy
+hee
+sus
+tad
+hum
