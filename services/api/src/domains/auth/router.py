@@ -1,6 +1,7 @@
 import os
 import uuid
 from typing import List, Optional
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, File, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -355,3 +356,85 @@ async def admin_update_roles(
     await db.commit()
     await db.refresh(target)
     return ResponseEnvelope(success=True, data=AuthService.serialize_profile(target))
+
+
+_PHONE_OTP_STORE: dict = {}
+
+
+class PhoneOtpRequest(BaseModel):
+    phone: str = Field(..., min_length=9, max_length=20)
+
+
+class PhoneOtpVerifyRequest(BaseModel):
+    phone: str = Field(..., min_length=9, max_length=20)
+    otp: str = Field(..., min_length=4, max_length=8)
+
+
+@router.post(
+    "/auth/phone-otp/request",
+    response_model=ResponseEnvelope[dict],
+    summary="Request 6-digit SMS OTP for phone verification",
+)
+async def request_phone_otp(
+    data: PhoneOtpRequest,
+    current_user: User = Depends(get_current_user),
+):
+    import random
+    import time
+    import httpx
+
+    otp_code = f"{random.randint(100000, 999999)}"
+    _PHONE_OTP_STORE[f"{current_user.id}:{data.phone.strip()}"] = {
+        "otp": otp_code,
+        "expires_at": time.time() + 300,
+    }
+
+    delivery = "DEV_PREVIEW"
+    if settings.SMS_WEBHOOK_URL:
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                await client.post(
+                    settings.SMS_WEBHOOK_URL,
+                    json={"phone": data.phone.strip(), "message": f"2HandToYou OTP: {otp_code}"},
+                )
+            delivery = "SMS_WEBHOOK"
+        except Exception:
+            pass
+
+    return ResponseEnvelope(
+        success=True,
+        data={
+            "message": f"ส่งรหัส OTP ไปยังเบอร์ {data.phone.strip()} แล้ว",
+            "delivery_mode": delivery,
+            "dev_otp": otp_code if delivery == "DEV_PREVIEW" else None,
+        },
+    )
+
+
+@router.post(
+    "/auth/phone-otp/verify",
+    response_model=ResponseEnvelope[dict],
+    summary="Verify 6-digit SMS OTP and bind verified phone number to account",
+)
+async def verify_phone_otp(
+    data: PhoneOtpVerifyRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    import time
+
+    key = f"{current_user.id}:{data.phone.strip()}"
+    entry = _PHONE_OTP_STORE.get(key)
+    if not entry or entry["expires_at"] < time.time() or entry["otp"] != data.otp.strip():
+        raise ValidationException("รหัส OTP ไม่ถูกต้องหรือหมดอายุแล้ว")
+
+    _PHONE_OTP_STORE.pop(key, None)
+    usr = await db.get(User, current_user.id)
+    if usr:
+        usr.phone = data.phone.strip()
+        await db.commit()
+
+    return ResponseEnvelope(
+        success=True,
+        data={"message": "ยืนยันเบอร์โทรศัพท์สำเร็จ", "phone": data.phone.strip()},
+    )

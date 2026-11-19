@@ -477,3 +477,81 @@ async def get_my_notifications(
 
     return ResponseEnvelope(success=True, data=items[:15])
 
+
+@router.get(
+    "/admin/payouts",
+    response_model=ResponseEnvelope[list],
+    summary="List seller Escrow withdrawal/payout requests (Admin only)",
+)
+async def list_payout_requests(
+    current_user: User = Depends(require_role("ADMIN")),
+    db: AsyncSession = Depends(get_db),
+):
+    from services.api.src.models.commerce import PayoutRequest
+
+    res = await db.execute(
+        select(PayoutRequest).order_by(PayoutRequest.created_at.desc()).limit(50)
+    )
+    rows = res.scalars().all()
+    items = []
+    for p in rows:
+        seller = await db.get(User, p.seller_id)
+        prof = seller.profile if seller else None
+        items.append(
+            {
+                "id": p.id,
+                "seller_id": p.seller_id,
+                "seller_name": prof.display_name if prof else (seller.email if seller else "Seller"),
+                "gross_amount": float(p.gross_amount),
+                "net_amount": float(p.net_amount),
+                "bank_name": p.bank_name,
+                "account_number": p.account_number,
+                "account_name": p.account_name,
+                "status": p.status,
+                "created_at": p.created_at.strftime("%Y-%m-%d %H:%M"),
+            }
+        )
+    return ResponseEnvelope(success=True, data=items)
+
+
+@router.post(
+    "/admin/payouts/{payout_id}/mark-paid",
+    response_model=ResponseEnvelope[dict],
+    summary="Confirm bank transfer completed for seller payout request (Admin only)",
+)
+async def mark_payout_paid(
+    payout_id: str,
+    current_user: User = Depends(require_role("ADMIN")),
+    db: AsyncSession = Depends(get_db),
+):
+    from services.api.src.models.commerce import PayoutRequest
+
+    payout = await db.get(PayoutRequest, payout_id)
+    if not payout:
+        raise NotFoundException("PayoutRequest", payout_id)
+
+    payout.status = "PAID"
+    payout.paid_by_admin_id = current_user.id
+    payout.paid_at = datetime.now(timezone.utc)
+
+    db.add(
+        AuditLog(
+            user_id=current_user.id,
+            action="PAYOUT_MARKED_PAID",
+            entity_type="PAYOUT_REQUEST",
+            entity_id=payout.id,
+            changes_json={"net_amount": float(payout.net_amount), "status": "PAID"},
+        )
+    )
+    db.add(
+        Notification(
+            user_id=payout.seller_id,
+            type="PAYOUT_PAID",
+            title="💸 โอนเงิน Escrow เข้าบัญชีเรียบร้อยแล้ว",
+            body=f"ยอดสุทธิ ฿{float(payout.net_amount):,.2f} โอนเข้า {payout.bank_name} ({payout.account_number}) แล้ว",
+            link_url="/orders",
+        )
+    )
+    await db.commit()
+    return ResponseEnvelope(success=True, data={"id": payout.id, "status": payout.status})
+

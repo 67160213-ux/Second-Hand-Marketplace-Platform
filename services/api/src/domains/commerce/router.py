@@ -956,15 +956,30 @@ async def request_seller_withdrawal(
         raise ValidationException("ไม่มียอดเงิน Escrow ที่พร้อมถอนในขณะนี้")
 
     net = round(gross * 0.975, 2)
+    from services.api.src.models.commerce import PayoutRequest
+
+    payout = PayoutRequest(
+        seller_id=current_user.id,
+        gross_amount=gross,
+        net_amount=net,
+        bank_name=data.bank_name,
+        account_number=data.account_number,
+        account_name=data.account_name,
+        status="QUEUED",
+    )
+    db.add(payout)
+    await db.commit()
+    await db.refresh(payout)
+
     return ResponseEnvelope(
         success=True,
         data={
-            "payout_id": f"PAY-{current_user.id[:8].upper()}",
+            "payout_id": payout.id,
             "gross_amount": gross,
             "net_amount": net,
             "bank_name": data.bank_name,
             "account_number": data.account_number,
-            "status": "QUEUED_FOR_TRANSFER",
+            "status": payout.status,
             "message": f"ส่งคำขอโอนเงินสุทธิ ฿{net:,.2f} เข้าบัญชี {data.bank_name} ({data.account_number}) เรียบร้อยแล้ว",
         },
     )

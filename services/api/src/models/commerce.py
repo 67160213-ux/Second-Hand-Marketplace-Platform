@@ -187,3 +187,27 @@ class Shipment(Base):
 
     order: Mapped["Order"] = relationship("Order", back_populates="shipment")
 
+
+class PayoutRequest(Base):
+    __tablename__ = "payout_requests"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    seller_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    gross_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    net_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    bank_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    account_number: Mapped[str] = mapped_column(String(64), nullable=False)
+    account_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(32), default="QUEUED", nullable=False, index=True
+    )  # QUEUED, PAID, REJECTED
+    paid_by_admin_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+

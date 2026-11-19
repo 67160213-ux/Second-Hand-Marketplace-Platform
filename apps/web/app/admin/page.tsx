@@ -20,22 +20,24 @@ import { API_URL } from "@/lib/api";
 
 export default function AdminDashboardPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"AI_QUEUE" | "DISPUTES" | "KYC">("AI_QUEUE");
+  const [activeTab, setActiveTab] = useState<"AI_QUEUE" | "DISPUTES" | "KYC" | "PAYOUTS">("AI_QUEUE");
   const [authStatus, setAuthStatus] = useState<"LOADING" | "AUTHORIZED" | "UNAUTHORIZED">("LOADING");
   const [queueFilter, setQueueFilter] = useState<"ALL" | "LUXURY_AUTHENTICITY" | "PRICE_SCAM_ANOMALY">("ALL");
   const [lastSyncedAt, setLastSyncedAt] = useState<string>("");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [disputes, setDisputes] = useState<any[]>([]);
+  const [payouts, setPayouts] = useState<any[]>([]);
 
   const fetchFlaggedQueue = async (tokenStr?: string | null) => {
     const tk = tokenStr || (typeof window !== "undefined" ? localStorage.getItem("token") : null);
     if (!tk) return;
     setIsRefreshing(true);
     try {
-      const [rFlags, rKyc, rDisputes] = await Promise.all([
+      const [rFlags, rKyc, rDisputes, rPayouts] = await Promise.all([
         fetch(`${API_URL}/admin/flagged-products`, { headers: { Authorization: `Bearer ${tk}` } }),
         fetch(`${API_URL}/admin/kyc-requests`, { headers: { Authorization: `Bearer ${tk}` } }),
         fetch(`${API_URL}/admin/disputes`, { headers: { Authorization: `Bearer ${tk}` } }),
+        fetch(`${API_URL}/admin/payouts`, { headers: { Authorization: `Bearer ${tk}` } }),
       ]);
       const json = rFlags.ok ? await rFlags.json() : null;
       if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
@@ -51,6 +53,10 @@ export default function AdminDashboardPage() {
       const dispJson = rDisputes.ok ? await rDisputes.json() : null;
       if (dispJson?.success && Array.isArray(dispJson.data)) {
         setDisputes(dispJson.data);
+      }
+      const payJson = rPayouts.ok ? await rPayouts.json() : null;
+      if (payJson?.success && Array.isArray(payJson.data)) {
+        setPayouts(payJson.data);
       }
       setLastSyncedAt(new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
     } catch {
@@ -345,6 +351,18 @@ export default function AdminDashboardPage() {
         >
           Escrow Disputes ({disputes.filter((d) => d.status === "OPEN").length})
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("PAYOUTS")}
+          className={`pb-3 px-4 text-sm font-bold border-b-2 transition ${
+            activeTab === "PAYOUTS"
+              ? "border-blue-600 text-blue-600"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          Seller Payouts ({payouts.filter((p) => p.status === "QUEUED").length})
+        </button>
       </div>
 
       {/* Tab 1: AI Moderation Queue */}
@@ -483,6 +501,66 @@ export default function AdminDashboardPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Tab 4: Seller Payouts Queue */}
+      {activeTab === "PAYOUTS" && (
+        <div className="space-y-4">
+          {payouts.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
+              ไม่มีคำขอถอนเงินผู้ขายค้างอยู่ในระบบขณะนี้
+            </div>
+          ) : (
+            payouts.map((p) => (
+              <div
+                key={p.id}
+                className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <div className="text-xs font-bold text-slate-400">
+                    {p.seller_name} • {p.created_at}
+                  </div>
+                  <div className="text-base font-extrabold text-slate-900">
+                    {p.bank_name} — {p.account_number} ({p.account_name})
+                  </div>
+                  <div className="text-sm font-bold text-emerald-700">
+                    ยอดโอนสุทธิ: ฿{Number(p.net_amount || 0).toLocaleString()} (ยอดเต็ม ฿{Number(p.gross_amount || 0).toLocaleString()})
+                  </div>
+                  <span
+                    className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                      p.status === "PAID"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    Status: {p.status}
+                  </span>
+                </div>
+                {p.status === "QUEUED" && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const tk = localStorage.getItem("token");
+                      if (!tk) return;
+                      const res = await fetch(`${API_URL}/admin/payouts/${p.id}/mark-paid`, {
+                        method: "POST",
+                        headers: { Authorization: `Bearer ${tk}` },
+                      });
+                      if (res.ok) {
+                        setPayouts((prev) =>
+                          prev.map((x) => (x.id === p.id ? { ...x, status: "PAID" } : x))
+                        );
+                      }
+                    }}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shrink-0"
+                  >
+                    ✓ ยืนยันโอนเงินแล้ว (Mark Paid)
+                  </button>
+                )}
+              </div>
+            ))
+          )}
         </div>
       )}
 

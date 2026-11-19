@@ -78,6 +78,14 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = "noreply@handtoyou.local"
     THAILAND_POST_API_KEY: str = ""
+    SMS_WEBHOOK_URL: str = ""
+
+    # Cloud Object Storage (S3 / Cloudflare R2 / MinIO - falls back to local disk when empty)
+    S3_ENDPOINT_URL: str = ""
+    S3_BUCKET: str = ""
+    S3_ACCESS_KEY: str = ""
+    S3_SECRET_KEY: str = ""
+    S3_PUBLIC_BASE_URL: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -39,6 +39,58 @@ export default function ProfilePage() {
   const [editingListing, setEditingListing] = useState<any | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editPrice, setEditPrice] = useState("");
+  const [phoneInput, setPhoneInput] = useState("");
+  const [otpInput, setOtpInput] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [phoneStatusMsg, setPhoneStatusMsg] = useState<string | null>(null);
+
+  const handleRequestPhoneOtp = async () => {
+    const token = localStorage.getItem("token");
+    if (!token || !phoneInput.trim()) return;
+    setPhoneStatusMsg(null);
+    try {
+      const res = await fetch(`${API_URL}/auth/phone-otp/request`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ phone: phoneInput.trim() }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setOtpSent(true);
+        if (json.data?.dev_otp) setOtpInput(json.data.dev_otp);
+        setPhoneStatusMsg(json.data.message);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleVerifyPhoneOtp = async () => {
+    const token = localStorage.getItem("token");
+    if (!token || !phoneInput.trim() || !otpInput.trim()) return;
+    try {
+      const res = await fetch(`${API_URL}/auth/phone-otp/verify`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ phone: phoneInput.trim(), otp: otpInput.trim() }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setPhoneStatusMsg(`✅ ยืนยันเบอร์ ${json.data.phone} สำเร็จแล้ว`);
+        setOtpSent(false);
+      } else {
+        setPhoneStatusMsg(json.error?.message || "รหัส OTP ไม่ถูกต้อง");
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -277,6 +329,58 @@ export default function ProfilePage() {
           </p>
         </Link>
       </div>
+
+      {/* Phone SMS OTP Verification Card */}
+      {isLoggedIn && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-slate-900">
+              📱 ยืนยันเบอร์โทรศัพท์ด้วย SMS OTP
+            </h3>
+            <p className="text-xs text-slate-500">
+              เพิ่มความน่าเชื่อถือให้บัญชีผู้ขายและรับการแจ้งเตือนความปลอดภัยผ่านเบอร์มือถือ
+            </p>
+            {phoneStatusMsg && (
+              <p className="text-xs font-semibold text-emerald-700">{phoneStatusMsg}</p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <input
+              type="tel"
+              placeholder="08X-XXX-XXXX"
+              value={phoneInput}
+              onChange={(e) => setPhoneInput(e.target.value)}
+              className="border border-slate-200 rounded-xl px-3 py-2 text-xs w-36"
+            />
+            {!otpSent ? (
+              <button
+                type="button"
+                onClick={handleRequestPhoneOtp}
+                className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition"
+              >
+                ส่งรหัส OTP
+              </button>
+            ) : (
+              <>
+                <input
+                  type="text"
+                  placeholder="รหัส OTP 6 หลัก"
+                  value={otpInput}
+                  onChange={(e) => setOtpInput(e.target.value)}
+                  className="border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono w-28"
+                />
+                <button
+                  type="button"
+                  onClick={handleVerifyPhoneOtp}
+                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition"
+                >
+                  ยืนยัน OTP
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* My Active Listings & Saved Wishlist Tabs */}
       <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">

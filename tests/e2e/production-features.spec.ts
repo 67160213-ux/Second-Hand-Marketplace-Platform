@@ -71,5 +71,34 @@ test.describe("Production Completeness Features (Storage, KYC, Disputes, Payouts
       headers: { Authorization: `Bearer ${sellerToken}` },
     });
     expect(forbiddenDisp.status()).toBe(403);
+
+    const forbiddenPayouts = await request.get("http://localhost:8000/api/v1/admin/payouts", {
+      headers: { Authorization: `Bearer ${sellerToken}` },
+    });
+    expect(forbiddenPayouts.status()).toBe(403);
+  });
+
+  test("5. Phone SMS OTP request & verification bind phone to user account", async ({
+    request,
+  }) => {
+    const loginRes = await request.post("http://localhost:8000/api/v1/auth/login", {
+      data: { email: "seller.somchai@example.com", password: "Password123!" },
+    });
+    const token = (await loginRes.json()).data.access_token;
+
+    const reqOtp = await request.post("http://localhost:8000/api/v1/auth/phone-otp/request", {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { phone: "0891234567" },
+    });
+    expect(reqOtp.ok()).toBeTruthy();
+    const otpJson = await reqOtp.json();
+    expect(otpJson.data.dev_otp).toHaveLength(6);
+
+    const verOtp = await request.post("http://localhost:8000/api/v1/auth/phone-otp/verify", {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { phone: "0891234567", otp: otpJson.data.dev_otp },
+    });
+    expect(verOtp.ok()).toBeTruthy();
+    expect((await verOtp.json()).data.phone).toBe("0891234567");
   });
 });

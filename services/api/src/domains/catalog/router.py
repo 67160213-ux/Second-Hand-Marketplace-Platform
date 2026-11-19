@@ -182,8 +182,38 @@ async def upload_standalone_product_image(
     ext = os.path.splitext(file.filename or "img.jpg")[1].lower() or ".jpg"
     if ext not in [".jpg", ".jpeg", ".png", ".webp"]:
         ext = ".jpg"
-    os.makedirs("uploads/products", exist_ok=True)
     fname = f"{uuid.uuid4().hex}{ext}"
+
+    from services.api.src.core.config import settings
+
+    if settings.S3_BUCKET and settings.S3_ACCESS_KEY and settings.S3_SECRET_KEY:
+        import boto3
+
+        s3 = boto3.client(
+            "s3",
+            endpoint_url=settings.S3_ENDPOINT_URL or None,
+            aws_access_key_id=settings.S3_ACCESS_KEY,
+            aws_secret_access_key=settings.S3_SECRET_KEY,
+        )
+        key = f"products/{fname}"
+        s3.put_object(
+            Bucket=settings.S3_BUCKET,
+            Key=key,
+            Body=contents,
+            ContentType=file.content_type or "image/jpeg",
+        )
+        base = settings.S3_PUBLIC_BASE_URL.rstrip("/") if settings.S3_PUBLIC_BASE_URL else f"https://{settings.S3_BUCKET}.s3.amazonaws.com"
+        return ResponseEnvelope(
+            success=True,
+            data={
+                "image_url": f"{base}/{key}",
+                "relative_url": f"/{key}",
+                "filename": fname,
+                "storage": "S3_CLOUD_STORAGE",
+            },
+        )
+
+    os.makedirs("uploads/products", exist_ok=True)
     fpath = os.path.join("uploads", "products", fname)
     with open(fpath, "wb") as f:
         f.write(contents)
@@ -194,6 +224,7 @@ async def upload_standalone_product_image(
             "image_url": f"http://localhost:8000/uploads/products/{fname}",
             "relative_url": f"/uploads/products/{fname}",
             "filename": fname,
+            "storage": "LOCAL_DISK",
         },
     )
 
