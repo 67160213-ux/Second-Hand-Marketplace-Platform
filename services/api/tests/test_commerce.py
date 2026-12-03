@@ -283,5 +283,64 @@ async def test_promptpay_order_and_slip_verification(client: AsyncClient):
     assert list_res.status_code == 200
     assert len(list_res.json()["data"]) >= 1
 
+    # 4. Tracking endpoint returns structured or live checkpoints
+    track_res = await client.get(f"/api/v1/orders/{order_id}/tracking", headers=buyer_headers)
+    assert track_res.status_code == 200
+    track_data = track_res.json()["data"]
+    assert track_data["tracking_number"] == "THP12345678TH"
+    assert len(track_data["checkpoints"]) >= 2
+
+    # 5. Double Withdrawal Guard: seller can withdraw completed balance only once
+    payout_before = await client.get("/api/v1/payouts/me", headers=seller_headers)
+    assert payout_before.status_code == 200
+    assert payout_before.json()["data"]["available_balance"] == 20050.0
+
+    withdraw_payload = {
+        "bank_name": "KBANK",
+        "account_number": "1234567890",
+        "account_name": "PPSeller",
+    }
+    w1 = await client.post("/api/v1/payouts/withdraw", json=withdraw_payload, headers=seller_headers)
+    assert w1.status_code == 200
+    assert w1.json()["data"]["gross_amount"] == 20050.0
+
+    payout_after = await client.get("/api/v1/payouts/me", headers=seller_headers)
+    assert payout_after.status_code == 200
+    assert payout_after.json()["data"]["available_balance"] == 0.0
+
+    w2 = await client.post("/api/v1/payouts/withdraw", json=withdraw_payload, headers=seller_headers)
+    assert w2.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_phone_otp_request_verify_and_consume(client: AsyncClient):
+    """Test SMS OTP request, verification, and single-use consumption."""
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "otp.user@example.com", "password": "Password123!", "display_name": "OTPUser", "pdpa_consent": True},
+    )
+    token = reg.json()["data"]["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    req_res = await client.post("/api/v1/auth/phone-otp/request", json={"phone": "0812345678"}, headers=headers)
+    assert req_res.status_code == 200
+    otp = req_res.json()["data"]["dev_otp"]
+    assert otp is not None and len(otp) == 6
+
+    ver_res = await client.post(
+        "/api/v1/auth/phone-otp/verify",
+        json={"phone": "0812345678", "otp": otp},
+        headers=headers,
+    )
+    assert ver_res.status_code == 200
+
+    # Replaying same OTP must fail
+    replay_res = await client.post(
+        "/api/v1/auth/phone-otp/verify",
+        json={"phone": "0812345678", "otp": otp},
+        headers=headers,
+    )
+    assert replay_res.status_code == 422
+
 
 

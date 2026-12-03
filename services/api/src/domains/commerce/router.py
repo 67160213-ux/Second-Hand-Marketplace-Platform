@@ -1037,6 +1037,18 @@ async def receive_bank_notification_webhook(
     )
 
 
+async def _get_seller_withdrawn_gross(db: AsyncSession, seller_id: str) -> float:
+    from services.api.src.models.commerce import PayoutRequest
+
+    res = await db.execute(
+        select(PayoutRequest.gross_amount).where(
+            PayoutRequest.seller_id == seller_id,
+            PayoutRequest.status.in_(["QUEUED", "PAID"]),
+        )
+    )
+    return float(sum(float(amt) for amt in res.scalars().all()))
+
+
 @router.get(
     "/payouts/me",
     response_model=ResponseEnvelope[dict],
@@ -1053,12 +1065,15 @@ async def get_my_payout_summary(
     escrow_pending = sum(
         float(o.total_amount) for o in orders if o.status in ("PAID_ESCROW", "SHIPPED")
     )
-    available_balance = sum(float(o.total_amount) for o in orders if o.status == "COMPLETED")
+    completed_gross = sum(float(o.total_amount) for o in orders if o.status == "COMPLETED")
+    withdrawn_gross = await _get_seller_withdrawn_gross(db, current_user.id)
+    available_balance = max(0.0, round(completed_gross - withdrawn_gross, 2))
     return ResponseEnvelope(
         success=True,
         data={
-            "available_balance": round(available_balance, 2),
+            "available_balance": available_balance,
             "escrow_pending": round(escrow_pending, 2),
+            "total_withdrawn_gross": round(withdrawn_gross, 2),
             "platform_fee_pct": 2.5,
             "net_withdrawable": round(available_balance * 0.975, 2),
             "completed_orders_count": sum(1 for o in orders if o.status == "COMPLETED"),
@@ -1086,7 +1101,9 @@ async def request_seller_withdrawal(
         select(Order).where(Order.seller_id == current_user.id, Order.status == "COMPLETED")
     )
     completed_orders = res.scalars().all()
-    gross = sum(float(o.total_amount) for o in completed_orders)
+    completed_gross = sum(float(o.total_amount) for o in completed_orders)
+    withdrawn_gross = await _get_seller_withdrawn_gross(db, current_user.id)
+    gross = round(completed_gross - withdrawn_gross, 2)
     if gross <= 0:
         raise ValidationException("ไม่มียอดเงิน Escrow ที่พร้อมถอนในขณะนี้")
 
@@ -1138,15 +1155,61 @@ async def get_order_tracking(
 
     ship_res = await db.execute(select(Shipment).where(Shipment.order_id == order.id))
     shipment = ship_res.scalar_one_or_none()
-    tracking_no = shipment.tracking_number if shipment else "THP994827104TH"
+    tracking_no = shipment.tracking_number if shipment and shipment.tracking_number else "THP994827104TH"
     carrier = shipment.carrier if shipment else "Thailand Post EMS"
 
-    checkpoints = [
-        {"status": "PICKED_UP", "description": "รับพัสดุเข้าระบบขนส่งแล้ว", "location": "Bangkok Hub"},
-        {"status": "IN_TRANSIT", "description": "พัสดุอยู่ระหว่างการขนส่งไปยังปลายทาง", "location": "Central Sorting Center"},
-    ]
-    if order.status == "COMPLETED":
-        checkpoints.append({"status": "DELIVERED", "description": "นำจ่ายพัสดุสำเร็จ ผู้ซื้อยืนยันรับของแล้ว", "location": "Destination"})
+    from services.api.src.core.config import settings
+    import httpx
+
+    checkpoints = []
+    source = "STRUCTURED_FALLBACK"
+
+    if settings.THAILAND_POST_API_KEY and shipment and shipment.tracking_number:
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                token_resp = await client.post(
+                    "https://trackapi.thailandpost.co.th/post/api/v1/authenticate/token",
+                    headers={
+                        "Authorization": f"Token {settings.THAILAND_POST_API_KEY}",
+                        "Content-Type": "application/json",
+                    },
+                    json={},
+                )
+                if token_resp.status_code == 200:
+                    api_token = token_resp.json().get("token")
+                    if api_token:
+                        track_resp = await client.post(
+                            "https://trackapi.thailandpost.co.th/post/api/v1/track",
+                            headers={
+                                "Authorization": f"Token {api_token}",
+                                "Content-Type": "application/json",
+                            },
+                            json={"status": "all", "language": "TH", "barcode": [tracking_no]},
+                        )
+                        if track_resp.status_code == 200:
+                            items_map = track_resp.json().get("response", {}).get("items", {})
+                            raw_events = items_map.get(tracking_no, [])
+                            if isinstance(raw_events, list) and raw_events:
+                                checkpoints = [
+                                    {
+                                        "status": str(ev.get("status", "IN_TRANSIT")),
+                                        "description": ev.get("status_description", ""),
+                                        "location": ev.get("location", ""),
+                                        "timestamp": ev.get("status_date", ""),
+                                    }
+                                    for ev in raw_events
+                                ]
+                                source = "THAILAND_POST_LIVE_API"
+        except Exception:
+            pass
+
+    if not checkpoints:
+        checkpoints = [
+            {"status": "PICKED_UP", "description": "รับพัสดุเข้าระบบขนส่งแล้ว", "location": "Bangkok Hub"},
+            {"status": "IN_TRANSIT", "description": "พัสดุอยู่ระหว่างการขนส่งไปยังปลายทาง", "location": "Central Sorting Center"},
+        ]
+        if order.status == "COMPLETED":
+            checkpoints.append({"status": "DELIVERED", "description": "นำจ่ายพัสดุสำเร็จ ผู้ซื้อยืนยันรับของแล้ว", "location": "Destination"})
 
     return ResponseEnvelope(
         success=True,
@@ -1155,6 +1218,7 @@ async def get_order_tracking(
             "carrier": carrier,
             "tracking_number": tracking_no,
             "order_status": order.status,
+            "source": source,
             "checkpoints": checkpoints,
         },
     )

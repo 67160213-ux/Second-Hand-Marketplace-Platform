@@ -70,13 +70,16 @@ function CheckoutContent() {
 
   // Bank Transfer Slip state
   const [slipFile, setSlipFile] = useState<string | null>(null);
+  const [slipBlob, setSlipBlob] = useState<File | null>(null);
   const [slipBank, setSlipBank] = useState("KBANK");
   const [slipRef, setSlipRef] = useState(`SLIP-${Math.random().toString(36).substring(2, 8).toUpperCase()}`);
   const [slipVerified, setSlipVerified] = useState<any>(null);
+  const [slipError, setSlipError] = useState<string | null>(null);
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setSlipError(null);
 
     const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
     const payload = {
@@ -116,28 +119,53 @@ function CheckoutContent() {
         };
       }
 
-      // If PromptPay is selected, submit slip verification to escrow engine
+      // If PromptPay is selected, submit slip verification to MiniQR anti-duplicate / escrow engine
       if (paymentMethod === "PROMPTPAY" && orderData?.id) {
-        try {
-          const slipRes = await fetch(`${API_URL}/orders/${orderData.id}/verify-slip`, {
+        if (slipBlob) {
+          const formData = new FormData();
+          formData.append("order_id", String(orderData.id));
+          formData.append("file", slipBlob);
+
+          const slipRes = await fetch(`${API_URL}/payments/verify-slip`, {
             method: "POST",
             headers: {
-              "Content-Type": "application/json",
               ...(token ? { Authorization: `Bearer ${token}` } : {}),
             },
-            body: JSON.stringify({
-              transferred_amount: total,
-              bank_name: slipBank,
-              transaction_ref: slipRef,
-              slip_image_url: slipFile || "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=400",
-            }),
+            body: formData,
           });
           const slipJson = await slipRes.json();
-          if (slipJson?.success) {
-            orderData.slip_verified = slipJson.data;
+          if (!slipRes.ok || !slipJson?.success) {
+            setSlipError(
+              slipJson?.detail ||
+                slipJson?.message ||
+                "สลิปไม่ผ่านการตรวจสอบ หรือถูกใช้งานไปแล้วในระบบ"
+            );
+            setIsLoading(false);
+            return;
           }
-        } catch {
-          // Keep base order info on slip verification fallback
+          orderData.slip_verified = slipJson.data;
+        } else {
+          try {
+            const slipRes = await fetch(`${API_URL}/orders/${orderData.id}/verify-slip`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({
+                transferred_amount: total,
+                bank_name: slipBank,
+                transaction_ref: slipRef,
+                slip_image_url: slipFile || "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=400",
+              }),
+            });
+            const slipJson = await slipRes.json();
+            if (slipJson?.success) {
+              orderData.slip_verified = slipJson.data;
+            }
+          } catch {
+            // Keep base order info on slip verification fallback
+          }
         }
       }
 
@@ -481,7 +509,9 @@ function CheckoutContent() {
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (file) {
+                          setSlipBlob(file);
                           setSlipFile(URL.createObjectURL(file));
+                          setSlipError(null);
                         }
                       }}
                     />
@@ -502,6 +532,11 @@ function CheckoutContent() {
                       )}
                     </label>
                   </div>
+                  {slipError && (
+                    <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-xl px-3 py-2">
+                      {slipError}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

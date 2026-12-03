@@ -40,14 +40,11 @@ export default function AdminDashboardPage() {
         fetch(`${API_URL}/admin/payouts`, { headers: { Authorization: `Bearer ${tk}` } }),
       ]);
       const json = rFlags.ok ? await rFlags.json() : null;
-      if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
-        setFlaggedItems((prev) => {
-          const existingIds = new Set(json.data.map((x: any) => x.id));
-          return [...json.data, ...prev.filter((x) => !existingIds.has(x.id))];
-        });
+      if (json?.success && Array.isArray(json.data)) {
+        setFlaggedItems(json.data);
       }
       const kycJson = rKyc.ok ? await rKyc.json() : null;
-      if (kycJson?.success && Array.isArray(kycJson.data) && kycJson.data.length > 0) {
+      if (kycJson?.success && Array.isArray(kycJson.data)) {
         setKycQueue(kycJson.data);
       }
       const dispJson = rDisputes.ok ? await rDisputes.json() : null;
@@ -89,57 +86,9 @@ export default function AdminDashboardPage() {
     }
   }, []);
 
-  const [flaggedItems, setFlaggedItems] = useState([
-    {
-      id: "flag-1",
-      product_title: "iPhone 15 Pro Max 256GB Urgent Sale",
-      seller_name: "new_seller_99",
-      price: 1200,
-      risk_score: 0.92,
-      flagged_reasons: [
-        "Unrealistically low price (1,200 THB) for luxury keyword 'iphone 15'",
-        "Contains off-platform payment phrase: 'โอนตรง แอดไลน์ line id:'",
-        "New account created 1 hour ago",
-      ],
-      image_url:
-        "https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?w=300&auto=format&fit=crop",
-      is_resolved: false,
-    },
-    {
-      id: "flag-2",
-      product_title: "Sony WH-1000XM5 Wireless Headphones",
-      seller_name: "bargain_hunter",
-      price: 8500,
-      risk_score: 0.88,
-      flagged_reasons: [
-        "Duplicate Image Detected: 64-bit perceptual hash matches listing #48291 (98.4% visual similarity)",
-      ],
-      image_url:
-        "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=300&auto=format&fit=crop",
-      original_match_url:
-        "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=300&auto=format&fit=crop",
-      is_resolved: false,
-    },
-  ]);
+  const [flaggedItems, setFlaggedItems] = useState<any[]>([]);
 
-  const [kycQueue, setKycQueue] = useState([
-    {
-      id: "kyc-1",
-      user_name: "Somchai Tech Shop",
-      email: "seller.somchai@example.com",
-      province: "Bangkok",
-      submitted_at: "10 mins ago",
-      status: "SUBMITTED",
-    },
-    {
-      id: "kyc-2",
-      user_name: "Vintage Guitar Collector",
-      email: "vintage.guitars@example.com",
-      province: "Chiang Mai",
-      submitted_at: "1 hour ago",
-      status: "SUBMITTED",
-    },
-  ]);
+  const [kycQueue, setKycQueue] = useState<any[]>([]);
 
   const handleResolveFlag = async (flagId: string, action: "APPROVE" | "REJECT") => {
     const target = flaggedItems.find((i: any) => i.id === flagId) as any;
@@ -462,7 +411,7 @@ export default function AdminDashboardPage() {
 
                     {/* Reasons list */}
                     <ul className="text-xs text-rose-700 space-y-1 pt-2">
-                      {item.flagged_reasons.map((r, idx) => (
+                      {(item.flagged_reasons || []).map((r: string, idx: number) => (
                         <li key={idx} className="flex items-center gap-1.5">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                           <span>{r}</span>

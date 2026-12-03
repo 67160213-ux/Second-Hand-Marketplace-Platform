@@ -358,7 +358,52 @@ async def admin_update_roles(
     return ResponseEnvelope(success=True, data=AuthService.serialize_profile(target))
 
 
-_PHONE_OTP_STORE: dict = {}
+_FALLBACK_OTP_STORE: dict = {}
+
+
+async def _store_phone_otp(key: str, otp_code: str, ttl_seconds: int = 300) -> None:
+    import time
+    import redis.asyncio as aioredis
+
+    try:
+        client = aioredis.from_url(
+            settings.REDIS_URL, decode_responses=True, socket_connect_timeout=1.5
+        )
+        try:
+            await client.set(f"phone_otp:{key}", otp_code, ex=ttl_seconds)
+            return
+        finally:
+            await client.aclose()
+    except Exception:
+        _FALLBACK_OTP_STORE[key] = {
+            "otp": otp_code,
+            "expires_at": time.time() + ttl_seconds,
+        }
+
+
+async def _verify_and_consume_phone_otp(key: str, otp_code: str) -> bool:
+    import time
+    import redis.asyncio as aioredis
+
+    try:
+        client = aioredis.from_url(
+            settings.REDIS_URL, decode_responses=True, socket_connect_timeout=1.5
+        )
+        try:
+            redis_key = f"phone_otp:{key}"
+            stored = await client.get(redis_key)
+            if not stored or stored != otp_code:
+                return False
+            await client.delete(redis_key)
+            return True
+        finally:
+            await client.aclose()
+    except Exception:
+        entry = _FALLBACK_OTP_STORE.get(key)
+        if not entry or entry["expires_at"] < time.time() or entry["otp"] != otp_code:
+            return False
+        _FALLBACK_OTP_STORE.pop(key, None)
+        return True
 
 
 class PhoneOtpRequest(BaseModel):
@@ -380,14 +425,10 @@ async def request_phone_otp(
     current_user: User = Depends(get_current_user),
 ):
     import random
-    import time
     import httpx
 
     otp_code = f"{random.randint(100000, 999999)}"
-    _PHONE_OTP_STORE[f"{current_user.id}:{data.phone.strip()}"] = {
-        "otp": otp_code,
-        "expires_at": time.time() + 300,
-    }
+    await _store_phone_otp(f"{current_user.id}:{data.phone.strip()}", otp_code, ttl_seconds=300)
 
     delivery = "DEV_PREVIEW"
     if settings.SMS_WEBHOOK_URL:
@@ -421,14 +462,10 @@ async def verify_phone_otp(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    import time
-
     key = f"{current_user.id}:{data.phone.strip()}"
-    entry = _PHONE_OTP_STORE.get(key)
-    if not entry or entry["expires_at"] < time.time() or entry["otp"] != data.otp.strip():
+    is_valid = await _verify_and_consume_phone_otp(key, data.otp.strip())
+    if not is_valid:
         raise ValidationException("รหัส OTP ไม่ถูกต้องหรือหมดอายุแล้ว")
-
-    _PHONE_OTP_STORE.pop(key, None)
     usr = await db.get(User, current_user.id)
     if usr:
         usr.phone = data.phone.strip()

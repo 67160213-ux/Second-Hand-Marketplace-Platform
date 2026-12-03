@@ -1,4 +1,4 @@
-﻿# Daily PostgreSQL Backup Script (Windows)
+# Daily PostgreSQL Backup Script (Windows)
 $ErrorActionPreference = "Stop"
 $backupDir = Join-Path $PSScriptRoot "..\backups"
 New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
